@@ -129,7 +129,11 @@ export const DEFAULT_RETRY_CONFIG = {
   429: { attempts: 0, delayMs: 0 },
   502: { attempts: 3, delayMs: 3000 },
   503: { attempts: 3, delayMs: 2000 },
-  504: { attempts: 2, delayMs: 3000 }
+  504: { attempts: 2, delayMs: 3000 },
+  // Upstream never returned response headers within FETCH_CONNECT_TIMEOUT_MS.
+  // Re-probing a dead host the full 502 budget (3x60s) just makes the client wait
+  // longer before the account fallback kicks in — retry once, then fall through.
+  NETWORK_CONNECT_TIMEOUT: { attempts: 1, delayMs: 1000 }
 };
 
 // Normalize a retry entry to { attempts, delayMs }

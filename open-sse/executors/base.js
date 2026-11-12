@@ -183,9 +183,12 @@ export class BaseExecutor {
         // Connect timeout is internal — convert to retryable network error, don't propagate AbortError
         if (error.name === "AbortError" && !isConnectTimeout) throw error;
 
-        // Map network/fetch exceptions to 502 retry config; force a fresh socket on retry
-        // so a silently-dropped keep-alive socket is never reused from the pool.
-        if (await tryRetry(urlIndex, HTTP_STATUS.BAD_GATEWAY, `network "${error.message}"`)) {
+        // A connect timeout means the host never answered at all; probing it the
+        // full 502 budget just stalls the request. Give it the tighter
+        // NETWORK_CONNECT_TIMEOUT budget so we fall through to the next
+        // account/URL sooner. Other network errors keep the 502 budget.
+        const retryStatusKey = isConnectTimeout ? "NETWORK_CONNECT_TIMEOUT" : HTTP_STATUS.BAD_GATEWAY;
+        if (await tryRetry(urlIndex, retryStatusKey, `network "${error.message}"`)) {
           forceFreshSocketByUrl[urlIndex] = true;
           urlIndex--;
           continue;
