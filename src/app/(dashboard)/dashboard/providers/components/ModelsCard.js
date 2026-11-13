@@ -1,5 +1,7 @@
 "use client";
 
+import { applyQoderModelNames } from "@/shared/utils/providerCustomModels";
+
 import { useState, useCallback, useEffect, useId } from "react";
 import PropTypes from "prop-types";
 import { Card, Button, Modal } from "@/shared/components";
@@ -225,7 +227,7 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
 
   const query = search.trim().toLowerCase();
   const matchesSearch = (model) => `${providerAlias}/${model.id} ${model.name || ""}`.toLowerCase().includes(query);
-  const displayModels = builtInModels.filter(matchesSearch);
+  const displayModels = applyQoderModelNames(builtInModels, customModels, providerAlias).filter(matchesSearch);
   const visibleCustomModels = myCustomModels.filter(matchesSearch);
 
   return (
