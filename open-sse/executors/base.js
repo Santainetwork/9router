@@ -178,15 +178,19 @@ export class BaseExecutor {
       } catch (error) {
         clearTimeout(connectTimer);
         lastError = error;
-        const isConnectTimeout = connectCtrl.signal.aborted && error.name === "AbortError";
+        // Caller cancelled (client disconnect) — never retry.
+        if (signal?.aborted) throw error;
+        // undici rejects with the abort reason verbatim, so a connect timeout
+        // surfaces as an Error named "Error", not a DOMException named
+        // "AbortError". Detect it through the controller that fired.
+        const isConnectTimeout = connectCtrl.signal.aborted;
         dbg("FETCH", `${this.provider.toUpperCase()} ✖ ${error.name}: ${error.message}${isConnectTimeout ? " (connect timeout)" : ""}`);
-        // Connect timeout is internal — convert to retryable network error, don't propagate AbortError
-        if (error.name === "AbortError" && !isConnectTimeout) throw error;
 
         // A connect timeout means the host never answered at all; probing it the
-        // full 502 budget just stalls the request. Give it the tighter
-        // NETWORK_CONNECT_TIMEOUT budget so we fall through to the next
-        // account/URL sooner. Other network errors keep the 502 budget.
+        // full 502 budget just stalls the request. NETWORK_CONNECT_TIMEOUT has no
+        // retries, so an unreachable host falls through to the next account/URL
+        // after a single timeout instead of burning four minutes. Other network
+        // errors keep the 502 budget.
         const retryStatusKey = isConnectTimeout ? "NETWORK_CONNECT_TIMEOUT" : HTTP_STATUS.BAD_GATEWAY;
         if (await tryRetry(urlIndex, retryStatusKey, `network "${error.message}"`)) {
           forceFreshSocketByUrl[urlIndex] = true;

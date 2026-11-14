@@ -194,7 +194,7 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
     expect(fetchMock.mock.calls[0][1].dispatcher).toBe(freshDispatcher);
   });
 
-  it("BaseExecutor.execute sets forceFreshSocket=true when retrying after connect timeout or 502", async () => {
+  it("BaseExecutor.execute retries a 502 on a fresh socket", async () => {
     const fetchMock = vi.fn();
     vi.doMock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: (...args) => fetchMock(...args) }));
 
@@ -205,14 +205,10 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
       retry: { 502: { attempts: 2, delayMs: 0 } },
     });
 
+    // A 502 from an edge is typically a poisoned keep-alive socket, so it still
+    // burns the 502 budget and forces a fresh socket on the retry.
     fetchMock
-      .mockImplementationOnce((_url, opts) => new Promise((_resolve, reject) => {
-        opts.signal.addEventListener("abort", () => {
-          const err = new Error("fetch connect timeout");
-          err.name = "AbortError";
-          reject(err);
-        });
-      }))
+      .mockResolvedValueOnce({ status: 502, headers: { get: () => "application/json" } })
       .mockResolvedValueOnce({ status: 200, headers: { get: () => "application/json" } });
 
     const out = await ex.execute({
@@ -226,6 +222,65 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[0][2]).toBeNull();
     expect(fetchMock.mock.calls[1][2]).toEqual({ forceFreshSocket: true });
+  });
+
+  it("BaseExecutor.execute falls through to the next URL after a connect timeout", async () => {
+    const fetchMock = vi.fn();
+    vi.doMock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: (...args) => fetchMock(...args) }));
+
+    const { BaseExecutor } = await import("../../open-sse/executors/base.js");
+    const ex = new BaseExecutor("nvidia", {
+      baseUrls: [
+        "https://integrate.api.nvidia.com/v1/chat/completions",
+        "https://integrate.api.nvidia.com/v1/chat/completions",
+      ],
+      timeoutMs: 15,
+      retry: { 502: { attempts: 0, delayMs: 0 } },
+    });
+
+    fetchMock
+      .mockImplementationOnce((_url, opts) => new Promise((_resolve, reject) => {
+        opts.signal.addEventListener("abort", () => reject(new Error("fetch connect timeout")));
+      }))
+      .mockResolvedValueOnce({ status: 200, headers: { get: () => "application/json" } });
+
+    const out = await ex.execute({
+      model: "deepseek-ai/deepseek-v4-flash",
+      body: { messages: [] },
+      stream: true,
+      credentials: { apiKey: "nvapi-key" },
+    });
+
+    // The dead first URL is abandoned after one timeout; the next URL is tried.
+    expect(out.response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("BaseExecutor.execute does not retry a connect timeout on the same URL", async () => {
+    const fetchMock = vi.fn();
+    vi.doMock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: (...args) => fetchMock(...args) }));
+
+    const { BaseExecutor } = await import("../../open-sse/executors/base.js");
+    const ex = new BaseExecutor("nvidia", {
+      baseUrl: "https://integrate.api.nvidia.com/v1/chat/completions",
+      timeoutMs: 15,
+      // Generous 502 budget: a connect timeout must not consume any of it.
+      retry: { 502: { attempts: 5, delayMs: 0 } },
+    });
+
+    fetchMock.mockImplementation((_url, opts) => new Promise((_resolve, reject) => {
+      opts.signal.addEventListener("abort", () => reject(new Error("fetch connect timeout")));
+    }));
+
+    await expect(ex.execute({
+      model: "deepseek-ai/deepseek-v4-flash",
+      body: { messages: [] },
+      stream: true,
+      credentials: { apiKey: "nvapi-key" },
+    })).rejects.toThrow(/fetch connect timeout/);
+
+    // One attempt for one URL: no 502-budget retries against an unreachable host.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("DefaultExecutor.transformRequest strips stream_options on non-streaming calls without mutating input body", async () => {
