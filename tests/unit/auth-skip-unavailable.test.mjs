@@ -44,9 +44,13 @@ test("stale 400 request-rejected marker does NOT disable the credential", () => 
   assert.equal(isSkippable({ testStatus: "unavailable", errorCode: 406, lastErrorAt: pastIso() }), false);
 });
 
-test("stale auth failures (401/403) stay skipped until a probe clears them", () => {
-  assert.equal(isSkippable({ testStatus: "unavailable", errorCode: 401, lastErrorAt: pastIso() }), true);
+test("stale 403 marker stays skipped until a probe clears it, 401 is released", () => {
   assert.equal(isSkippable({ testStatus: "unavailable", errorCode: 403, lastErrorAt: pastIso() }), true);
+  // A 401 marker cannot prove the key was at fault: upstreams also answer 401
+  // for rejected requests and transient bounces, so the marker is released and
+  // the next success (or failure) re-classifies the account. Three production
+  // rows were found poisoned this way.
+  assert.equal(isSkippable({ testStatus: "unavailable", errorCode: 401, lastErrorAt: pastIso() }), false);
 });
 
 test("unavailable account with an expired lock is still skipped", () => {

@@ -7,16 +7,40 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  checkFallbackError,
   persistsUnavailableMarker,
   skipsStaleUnavailable,
+  isBogus401,
   modelLockMsForStatus,
   buildClearModelLocksUpdate,
   MODEL_NOT_FOUND_LOCK_MS,
 } from "../../open-sse/services/accountFallback.js";
 
-test("only 401/402/403 persist an unavailable marker", () => {
-  for (const status of [401, 402, 403]) {
+test("a 401 persists a marker only when the body names a credential fault", () => {
+  assert.equal(persistsUnavailableMarker(401, '{"error":{"message":"Invalid API key."}}'), true);
+  assert.equal(persistsUnavailableMarker(401, '{"error":"API key required for remote API access"}'), true);
+  assert.equal(persistsUnavailableMarker(401, '{"error":{"code":"InvalidApiKey"}}'), true);
+  // The upstream is authenticated and unauthenticated paths differ: a bare 401
+  // with no auth wording must not be read as "the key is dead".
+  assert.equal(persistsUnavailableMarker(401), false);
+  assert.equal(persistsUnavailableMarker(401, '{"error":{"message":"nope"}}'), false);
+});
+
+test("a 401 from a bouncing upstream does not persist a marker", () => {
+  // Real production bodies. oao answered the same envelope as 400/429/401; lucif
+  // wore a 401 on a transient "try again in a moment" bounce.
+  const oao = '{"error":{"message":"The request could not be processed. Please check the parameters and retry.","type":"server_error","code":"invalid_request","request_id":"x"}}';
+  const lucif = '{"error":{"message":"Unable to complete the requested action right now. Please refresh or try again in a moment.","type":"action_unavailable","code":"LX-401"}}';
+  assert.equal(persistsUnavailableMarker(401, oao), false);
+  assert.equal(isBogus401(401, oao), true);
+  assert.equal(persistsUnavailableMarker(401, lucif), false);
+  assert.equal(isBogus401(401, lucif), true);
+});
+
+test("402/403 stay account-scoped without needing body corroboration", () => {
+  for (const status of [402, 403]) {
     assert.equal(persistsUnavailableMarker(status), true, `status ${status}`);
+    assert.equal(isBogus401(status, "anything"), false, `status ${status}`);
   }
 });
 
@@ -32,8 +56,13 @@ test("stale markers from non-credential statuses do not keep an account skipped"
   }
 });
 
-test("stale markers from credential statuses keep the account skipped", () => {
-  for (const code of [401, 402, 403]) {
+test("stale 401 markers are released, 402/403 markers keep the account skipped", () => {
+  // A 401 marker cannot prove the key was at fault, so a row poisoned by an
+  // older build (three were found in production) rejoins rotation and is
+  // cleared by the next success. 402/403 are unambiguous billing/permission
+  // faults and keep their marker.
+  assert.equal(skipsStaleUnavailable(401), false);
+  for (const code of [402, 403]) {
     assert.equal(skipsStaleUnavailable(code), true, `errorCode ${code}`);
   }
 });
@@ -69,4 +98,24 @@ test("clearing locks removes the keys instead of leaving nulls behind", () => {
   assert.equal("modelLock_a" in serialized, false);
   assert.equal("modelLock_b" in serialized, false);
   assert.equal(serialized.testStatus, "unavailable");
+});
+
+test("an uncorroborated 401 is request-scoped, not an account fault", () => {
+  // The exact production regression: oao answered one envelope as 400/429/401.
+  // On the 401 form the account was cooled, the model locked and — worse —
+  // testStatus:"unavailable" persisted, which getProviderCredentials then skips
+  // forever because a 401 marker outlives the lock.
+  const body = '{"error":{"message":"The request could not be processed. Please check the parameters and retry.","type":"server_error","code":"invalid_request"}}';
+  assert.deepEqual(checkFallbackError(401, body), {
+    shouldFallback: false, cooldownMs: 0, requestScoped: true,
+  });
+  assert.equal(persistsUnavailableMarker(401, body), false);
+  assert.equal(skipsStaleUnavailable(401), false);
+});
+
+test("a corroborated 401 still rotates away from the dead key", () => {
+  const result = checkFallbackError(401, '{"type":"error","error":{"type":"authentication_error","message":"Invalid API key."}}');
+  assert.equal(result.shouldFallback, true);
+  assert.ok(result.cooldownMs > 0);
+  assert.equal(persistsUnavailableMarker(401, '{"error":{"message":"Invalid API key."}}'), true);
 });

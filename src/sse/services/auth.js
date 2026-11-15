@@ -393,8 +393,10 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
 
   // Only permanent credential failures may persist the unavailable marker — see
   // CREDENTIAL_ERROR_CODES above. A transient limit or an upstream 5xx must never
-  // leave the account stuck in "unavailable" once its model lock expires.
-  if (persistsUnavailableMarker(status)) {
+  // leave the account stuck in "unavailable" once its model lock expires, and a
+  // 401 only counts when its body actually names a credential fault (an upstream
+  // bouncing on 401 for a rejected request must not poison the key).
+  if (persistsUnavailableMarker(status, reason)) {
     updates.testStatus = "unavailable";
   }
 

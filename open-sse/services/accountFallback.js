@@ -31,6 +31,14 @@ export function checkFallbackError(status, errorText, backoffLevel = 0, provider
     ? (typeof errorText === "string" ? errorText : JSON.stringify(errorText)).toLowerCase()
     : "";
 
+  // An uncorroborated 401 is checked before the rules: ERROR_RULES carries a bare
+  // `{status: 401}` entry, and letting it win is what poisoned production
+  // accounts. Upstreams reuse 401 for rejected requests and transient bounces;
+  // only a 401 whose body names a credential fault is account-scoped.
+  if (isBogus401(status, errorText)) {
+    return { shouldFallback: false, cooldownMs: 0, requestScoped: true };
+  }
+
   for (const rule of ERROR_RULES) {
     if (rule.provider && rule.provider !== provider) continue;
     // Text-based rule: match substring in error message
@@ -64,8 +72,9 @@ export function checkFallbackError(status, errorText, backoffLevel = 0, provider
   // ("all 1 accounts locked for <model> | lastError=[400]: ..."), which hides the
   // real cause from the caller and makes unrelated sessions look like they hit the
   // same limit. Hand the upstream error back for this request instead.
-  // Account-scoped statuses keep their rules above (401/402/403/404/429), and the
-  // text rules still win for rate-limit / quota / capacity wording.
+  // Account-scoped statuses keep their rules above (402/403/404/429), and the
+  // text rules still win for rate-limit / quota / capacity wording. The
+  // uncorroborated 401 was already handled before the loop.
   if (status >= 400 && status < 500 && status !== 401 && status !== 402 && status !== 403 && status !== 429) {
     return { shouldFallback: false, cooldownMs: 0, requestScoped: true };
   }
@@ -185,13 +194,83 @@ export const CREDENTIAL_ERROR_CODES = new Set([401, 402, 403]);
 // out of rotation.
 export const NON_CREDENTIAL_ERROR_CODES = new Set([400, 404, 406, 429, 500, 502, 503, 504]);
 
-/** True when this status may persist testStatus:"unavailable" on the connection. */
-export function persistsUnavailableMarker(status) {
-  return CREDENTIAL_ERROR_CODES.has(Number(status));
+/**
+ * Bodies that name a credential fault explicitly. A 401/403 carrying one of
+ * these is evidence the key is bad; a 401 carrying none is not.
+ *
+ * Upstreams are not disciplined about the 401 status code. Observed in
+ * production: one provider answered the same `code:"invalid_request"` envelope
+ * as 400, 429 AND 401 depending on mood, and another returned
+ * `code:"LX-401" type:"action_unavailable"` ("Please refresh or try again in a
+ * moment") — a transient bounce wearing a 401. Treating every 401 as a dead key
+ * wrote a permanent `testStatus:"unavailable"` marker nothing could clear,
+ * because the model lock expires and getProviderCredentials then skips the
+ * account forever.
+ */
+const AUTH_FAILURE_PATTERNS = [
+  "invalid api key", "invalid_api_key", "invalidapikey", "incorrect api key",
+  "authentication_error", "authentication failed", "authentication failed:",
+  "unauthorized", "permission_error", "api key required", "apikey required",
+  "api key not valid", "apikey not valid", "no api key", "missing api key",
+  "invalid token", "invalid access token", "invalid bearer", "token expired",
+  "expired token", "access token expired", "revoked", "deactivated",
+  "credential", "invalid credentials", "not authenticated", "unauthenticated",
+  "sign in", "re-authorize", "reauthorize",
+  "insufficient credit", "insufficient balance", "insufficient quota",
+  "quota exceeded", "billing", "payment required", "credit balance is too low",
+];
+
+/** True when the error text actually names an auth/billing fault. */
+export function reportsAuthFailure(errorText) {
+  if (errorText == null) return false;
+  const text = (typeof errorText === "string" ? errorText : JSON.stringify(errorText)).toLowerCase();
+  return AUTH_FAILURE_PATTERNS.some((pattern) => text.includes(pattern));
 }
 
-/** True when a stale marker with this errorCode should keep the account skipped. */
+/**
+ * True when this failure may persist testStatus:"unavailable" on the connection.
+ *
+ * - 402/403 are account-scoped by nature (billing, permission) and persist.
+ * - 401 needs corroboration. Authenticated providers state it plainly
+ *   ("Invalid API key", "authentication_error"); an unauthenticated gateway or a
+ *   bouncing upstream returns a generic 401 that says nothing about the key, so
+ *   it is handled as request-scoped: no marker, no lock, account stays in
+ *   rotation.
+ *
+ * @param {number} status
+ * @param {string|object|null} errorText
+ */
+export function persistsUnavailableMarker(status, errorText = null) {
+  const code = Number(status);
+  if (code === 402 || code === 403) return true;
+  if (code === 401) return reportsAuthFailure(errorText);
+  return CREDENTIAL_ERROR_CODES.has(code);
+}
+
+/**
+ * True when a 401 carries no evidence of a credential fault, i.e. the upstream
+ * used the 401 status for something that is not about the key (a rejected
+ * request, a transient bounce, an unauthenticated gateway path).
+ *
+ * Such a failure must not lock the model nor evict the account: the request is
+ * what the member refused, which is exactly the request-scoped contract combos
+ * already rely on. It also must not be handed to the caller as a 401, because
+ * clients react to a 401 by discarding their own credentials.
+ */
+export function isBogus401(status, errorText) {
+  return Number(status) === 401 && !reportsAuthFailure(errorText);
+}
+
+/**
+ * True when a stale marker with this errorCode should keep the account skipped.
+ *
+ * A 401 marker is only ever written with corroborating auth text, but markers
+ * left by older builds carry no such proof. Those rows are exactly the poison
+ * this guard exists for, so they are released rather than skipped; the next
+ * success clears them.
+ */
 export function skipsStaleUnavailable(errorCode) {
+  if (Number(errorCode) === 401) return false;
   return !NON_CREDENTIAL_ERROR_CODES.has(Number(errorCode));
 }
 

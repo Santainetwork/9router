@@ -53,15 +53,16 @@ describe("CodeBuddy Intl block backoff (#5024)", () => {
       .toEqual({ shouldFallback: false, cooldownMs: 0, requestScoped: true });
   });
 
-  it("persists the account cooldown and incremented backoff level through the cbai alias", async () => {
+  it("locks the model without touching credential state through the cbai alias", async () => {
     const result = await markAccountUnavailable("cb-account", 400, "request illegal", "cbai", "test-model");
     expect(result.shouldFallback).toBe(true);
-    expect(db.updateProviderConnection).toHaveBeenCalledWith("cb-account", expect.objectContaining({
+    // A 400 is not credential evidence: the model is locked for the block
+    // cooldown and nothing else is written — testStatus/errorCode/lastError
+    // stay untouched so the account is not painted as broken once the lock
+    // expires. backoffLevel is not persisted on this path either.
+    expect(db.updateProviderConnection).toHaveBeenCalledWith("cb-account", {
       "modelLock_test-model": new Date(Date.now() + BACKOFF_CONFIG.base * 4).toISOString(),
-      backoffLevel: 3,
-      errorCode: 400,
-      testStatus: "unavailable",
-    }));
+    });
   });
 
   it.each(["codebuddy-intl", "cbai"])("advances a combo after a %s block", async (provider) => {
