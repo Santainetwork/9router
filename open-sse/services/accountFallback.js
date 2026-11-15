@@ -264,14 +264,20 @@ export function isBogus401(status, errorText) {
 /**
  * True when a stale marker with this errorCode should keep the account skipped.
  *
- * A 401 marker is only ever written with corroborating auth text, but markers
- * left by older builds carry no such proof. Those rows are exactly the poison
- * this guard exists for, so they are released rather than skipped; the next
- * success clears them.
+ * Only 402/403 qualify: billing and permission are account-scoped and cannot be
+ * disproved by trying. Everything else is released rather than skipped, because
+ * a skip is permanent — the marker outlives any model lock, and nothing can
+ * succeed to clear it.
+ *
+ * This is deliberately a failure-OPEN test ("only these two may skip") instead of
+ * a list of known-bad codes. The previous failure-CLOSED form skipped any code it
+ * did not recognise, so one Cloudflare 530 HTML error page parked an account
+ * forever, as did every other status nobody had thought to enumerate. An unknown
+ * code now costs at most one upstream round trip before being reclassified.
  */
 export function skipsStaleUnavailable(errorCode) {
-  if (Number(errorCode) === 401) return false;
-  return !NON_CREDENTIAL_ERROR_CODES.has(Number(errorCode));
+  const code = Number(errorCode);
+  return code === 402 || code === 403;
 }
 
 // A model that does not exist for a provider keeps not existing for a while, so

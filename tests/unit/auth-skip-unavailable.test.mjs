@@ -1,13 +1,15 @@
 // A connection marked testStatus:"unavailable" keeps that marker after its
 // cooldown expires, and auth.js only filters on model locks. Left unfiltered,
 // every request walks all of them: observed 48 qoder accounts in that state
-// adding 28-45s per request. The account must be skipped while the marker is
-// stale (no active lock), and must still be reachable when a lock is live.
+// adding 28-45s per request. Billing/permission markers (402/403) must therefore
+// hold the account out of rotation while they are stale (no active lock), and a
+// live lock must never be double-skipped.
 //
-// Non-credential statuses are the exception: a 404 (model missing), a 400
-// (request rejected) or a transient 5xx is not evidence against the credential.
-// Those used to poison the marker permanently, so one missing model or one
-// upstream hiccup killed a healthy account.
+// Everything else is released on expiry. The guard asks "is this one of the two
+// account-scoped statuses?" rather than "is this a status I know to be
+// non-credential?": the second form parked any unrecognised code forever, so a
+// Cloudflare 530 HTML error page, a 401 bounced by an upstream and a marker with
+// no errorCode at all all became permanently dead accounts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { getEarliestModelLockUntil, skipsStaleUnavailable } from "../../open-sse/services/accountFallback.js";
@@ -21,8 +23,11 @@ const isSkippable = (c) =>
   skipsStaleUnavailable(c.errorCode) &&
   !getEarliestModelLockUntil(c);
 
-test("stale unavailable account with no lock is skipped", () => {
-  assert.equal(isSkippable({ testStatus: "unavailable", lastErrorAt: pastIso() }), true);
+test("stale marker with no errorCode is released, not skipped", () => {
+  // No code means no evidence: a row written before errorCode was recorded could
+  // just as easily be a Cloudflare 530 as a dead key. It rejoins rotation and the
+  // next response reclassifies it.
+  assert.equal(isSkippable({ testStatus: "unavailable", lastErrorAt: pastIso() }), false);
 });
 
 test("stale 429 rate limit is NOT permanently skipped once lock expires", () => {
@@ -44,17 +49,19 @@ test("stale 400 request-rejected marker does NOT disable the credential", () => 
   assert.equal(isSkippable({ testStatus: "unavailable", errorCode: 406, lastErrorAt: pastIso() }), false);
 });
 
-test("stale 403 marker stays skipped until a probe clears it, 401 is released", () => {
+test("stale 402/403 marker holds the account out of rotation", () => {
+  // Billing and permission cannot be disproved by trying, and the 48-qoder-account
+  // walk this guard exists for was a 403 case.
   assert.equal(isSkippable({ testStatus: "unavailable", errorCode: 403, lastErrorAt: pastIso() }), true);
-  // A 401 marker cannot prove the key was at fault: upstreams also answer 401
-  // for rejected requests and transient bounces, so the marker is released and
-  // the next success (or failure) re-classifies the account. Three production
-  // rows were found poisoned this way.
-  assert.equal(isSkippable({ testStatus: "unavailable", errorCode: 401, lastErrorAt: pastIso() }), false);
+  assert.equal(isSkippable({ testStatus: "unavailable", errorCode: 402, lastErrorAt: pastIso() }), true);
 });
 
-test("unavailable account with an expired lock is still skipped", () => {
-  assert.equal(isSkippable({ testStatus: "unavailable", modelLock_gpt: pastIso() }), true);
+test("unavailable account with an expired lock and a 403 marker is still skipped", () => {
+  assert.equal(isSkippable({ testStatus: "unavailable", errorCode: 403, modelLock_gpt: pastIso() }), true);
+});
+
+test("unavailable account with an expired lock but no account-scoped marker is released", () => {
+  assert.equal(isSkippable({ testStatus: "unavailable", modelLock_gpt: pastIso() }), false);
 });
 
 test("unavailable account with a live lock is handled by the lock filter, not skipped twice", () => {

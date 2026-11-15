@@ -56,6 +56,15 @@ test("stale markers from non-credential statuses do not keep an account skipped"
   }
 });
 
+test("an unrecognised status cannot park an account forever", () => {
+  // This guard used to skip any code it did not recognise, so a Cloudflare 530
+  // HTML error page (found in production) locked an account permanently. The
+  // skip is failure-open now: only billing/permission may hold it.
+  for (const code of [530, 520, 522, 1020, 599, 418]) {
+    assert.equal(skipsStaleUnavailable(code), false, `errorCode ${code}`);
+  }
+});
+
 test("stale 401 markers are released, 402/403 markers keep the account skipped", () => {
   // A 401 marker cannot prove the key was at fault, so a row poisoned by an
   // older build (three were found in production) rejoins rotation and is
@@ -67,11 +76,14 @@ test("stale 401 markers are released, 402/403 markers keep the account skipped",
   }
 });
 
-test("a marker with no errorCode is still treated as stale and skipped", () => {
-  // Legacy rows written before errorCode was recorded; skipping them avoids the
-  // 28-45s walk over dead connections that the original guard fixed.
-  assert.equal(skipsStaleUnavailable(null), true);
-  assert.equal(skipsStaleUnavailable(undefined), true);
+test("a marker with no errorCode does not keep the account skipped", () => {
+  // Legacy rows written before errorCode was recorded carry no evidence at all.
+  // Skipping them is what made the guard a trap: without a code there is no way
+  // to tell a dead key from a Cloudflare 530, so the account rejoins rotation and
+  // the next response reclassifies it. The 28-45s walk over dead connections is
+  // still avoided by the model lock, which is checked before this guard.
+  assert.equal(skipsStaleUnavailable(null), false);
+  assert.equal(skipsStaleUnavailable(undefined), false);
 });
 
 test("404/406 lock the model for the long window, others keep their cooldown", () => {
