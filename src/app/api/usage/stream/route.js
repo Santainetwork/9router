@@ -5,7 +5,20 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const encoder = new TextEncoder();
-  const state = { closed: false, keepalive: null, activityTimer: null, send: null, sendPending: null, cachedStats: null };
+  const state = { closed: false, keepalive: null, activityTimer: null, send: null, sendPending: null, sendUpdate: null, cachedStats: null };
+
+  // The browser only merges these four fields (see UsageStats.js onmessage).
+  // Sending the full getUsageStats() object instead — 610KB in production on
+  // 2026-11-19, dominated by byApiKey/byEndpoint/byModel — meant one dashboard
+  // tab allocated roughly 1.2MB per tick (two listeners, full payload twice),
+  // every second, forever. The control process grew to 15.5GB RSS + 13.2GB swap
+  // and was killed, which is what made the dashboard unreachable.
+  const realtimeFields = (source) => ({
+    activeRequests: source.activeRequests,
+    recentRequests: source.recentRequests,
+    errorProvider: source.errorProvider,
+    pending: source.pending,
+  });
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -20,20 +33,20 @@ export async function GET() {
               getSharedActiveRequests(),
             ]);
             const activeRequests = mergeActiveRequests(localActive, sharedActive);
-            const quickStats = { ...state.cachedStats, activeRequests, recentRequests, errorProvider };
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify(quickStats)}\n\n`));
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ ...realtimeFields({ ...state.cachedStats, activeRequests, recentRequests, errorProvider }) })}\n\n`));
           }
-          // Then do full recalc and update cache
+          // Then do full recalc and cache it. Only the realtime fields go on the
+          // wire; the aggregate tables are fetched once by REST.
           const [stats, sharedActive] = await Promise.all([
             getUsageStats(),
             getSharedActiveRequests(),
           ]);
           stats.activeRequests = mergeActiveRequests(stats.activeRequests, sharedActive);
           state.cachedStats = stats;
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(stats)}\n\n`));
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(realtimeFields(stats))}\n\n`));
         } catch {
           state.closed = true;
-          statsEmitter.off("update", state.send);
+          statsEmitter.off("update", state.sendUpdate || state.send);
           statsEmitter.off("pending", state.sendPending);
           clearInterval(state.activityTimer);
           clearInterval(state.keepalive);
@@ -50,10 +63,10 @@ export async function GET() {
           ]);
           const activeRequests = mergeActiveRequests(localActive, sharedActive);
           const stats = { ...state.cachedStats, activeRequests, recentRequests, errorProvider };
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(stats)}\n\n`));
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(realtimeFields(stats))}\n\n`));
         } catch {
           state.closed = true;
-          statsEmitter.off("update", state.send);
+          statsEmitter.off("update", state.sendUpdate || state.send);
           statsEmitter.off("pending", state.sendPending);
           clearInterval(state.activityTimer);
           clearInterval(state.keepalive);
@@ -63,7 +76,23 @@ export async function GET() {
       await state.send();
       if (state.closed) return;
 
-      statsEmitter.on("update", state.send);
+      // "update" fires on every recorded request, and each call runs the full
+      // getUsageStats() aggregation (610KB / ~1.5s in production). A busy proxy
+      // fires it constantly, so the heavy recalc is coalesced: at most one run
+      // per STATS_REFRESH_MS no matter how many events arrive.
+      const STATS_REFRESH_MS = 15000;
+      let lastStatsAt = Date.now();
+      const sendCoalesced = () => {
+        if (state.closed) return;
+        if (Date.now() - lastStatsAt < STATS_REFRESH_MS) { void state.sendPending(); return; }
+        lastStatsAt = Date.now();
+        void state.send();
+      };
+      // cancel() must be able to remove this exact reference, otherwise every
+      // closed tab leaves a listener behind on the shared emitter.
+      state.sendUpdate = sendCoalesced;
+
+      statsEmitter.on("update", sendCoalesced);
       statsEmitter.on("pending", state.sendPending);
 
       // Requests are served by separate API worker processes in multicore mode.
@@ -85,7 +114,7 @@ export async function GET() {
 
     cancel() {
       state.closed = true;
-      statsEmitter.off("update", state.send);
+      statsEmitter.off("update", state.sendUpdate || state.send);
       statsEmitter.off("pending", state.sendPending);
       clearInterval(state.activityTimer);
       clearInterval(state.keepalive);
