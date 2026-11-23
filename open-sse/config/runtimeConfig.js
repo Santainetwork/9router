@@ -63,6 +63,18 @@ export const EMPTY_PEEK_DEADLINE_MS = envMs("EMPTY_PEEK_DEADLINE_MS", 45 * 1000)
 // Fetch connect timeout: abort if upstream doesn't return response headers within this duration
 export const FETCH_CONNECT_TIMEOUT_MS = envMs("FETCH_CONNECT_TIMEOUT_MS", 60 * 1000);
 
+/**
+ * Connect-only deadline. Unlike `AbortSignal.timeout(ms)` — which aborts the whole
+ * request including a legitimately slow response body — this arms a timer that is
+ * cleared the moment response headers arrive, so a long generation is never killed.
+ * Call `clear()` when the fetch settles (headers received or it threw).
+ */
+export function connectDeadlineSignal(timeoutMs = FETCH_CONNECT_TIMEOUT_MS) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(new Error("fetch connect timeout")), timeoutMs);
+  return { signal: ctrl.signal, clear: () => clearTimeout(timer) };
+}
+
 // Keep-alive socket TTL. Cap it below upstream/edge idle windows (Cloudflare, AWS Global
 // Accelerator / NVIDIA NIM) that drop idle sockets without a TCP RST. keepAliveMaxTimeout is
 // clamped to the same value so an upstream `Keep-Alive` header cannot extend it to 600s.

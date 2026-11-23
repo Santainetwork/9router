@@ -1,5 +1,5 @@
 import { createErrorResult, parseUpstreamError, formatProviderError } from "../utils/error.js";
-import { HTTP_STATUS, FETCH_CONNECT_TIMEOUT_MS } from "../config/runtimeConfig.js";
+import { HTTP_STATUS, FETCH_CONNECT_TIMEOUT_MS, connectDeadlineSignal } from "../config/runtimeConfig.js";
 import { PROVIDER_MEDIA } from "../providers/index.js";
 import { getModelMeta, getModelUpstreamId } from "../config/providerModels.js";
 import { generateSessionId } from "../executors/opencode-zen.js";
@@ -120,16 +120,19 @@ export async function handleSystemoneCore({
   log?.debug?.("SYSTEMONE", `${provider.toUpperCase()} | ${model}`);
 
   let providerResponse;
+  const deadline = connectDeadlineSignal(FETCH_CONNECT_TIMEOUT_MS);
   try {
     providerResponse = await fetch(targetUrl, {
       method: "POST",
       headers,
       body: JSON.stringify(requestBody),
-      ...(typeof AbortSignal?.timeout === "function"
-        ? { signal: AbortSignal.timeout(FETCH_CONNECT_TIMEOUT_MS) }
-        : {}),
+      // Connect-only deadline: cleared once headers arrive, so a slow decision
+      // model is never aborted mid-generation.
+      signal: deadline.signal,
     });
+    deadline.clear();
   } catch (error) {
+    deadline.clear();
     const errMsg = formatProviderError(error, provider, model, HTTP_STATUS.BAD_GATEWAY);
     log?.debug?.("SYSTEMONE", `Fetch error: ${errMsg}`);
     return createErrorResult(HTTP_STATUS.BAD_GATEWAY, errMsg);
