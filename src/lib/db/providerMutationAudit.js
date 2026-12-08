@@ -17,6 +17,11 @@ export const KNOWN_MUTATION_SITES = Object.freeze({
   "src/app/api/v1/models/route.js": MUTATION_CLASS.SYNC,
   "src/app/api/providers/[id]/models/route.js": MUTATION_CLASS.CONTROL_ONLY,
   "src/app/api/oauth/xiaomi-mimo/api-key/route.js": MUTATION_CLASS.CONTROL_ONLY,
+  // Dashboard OAuth login / Reconnect flow writes the saved connection; never
+  // runs in an API worker.
+  "src/app/api/oauth/[provider]/[action]/route.js": MUTATION_CLASS.CONTROL_ONLY,
+  "src/app/api/usage/[connectionId]/codex-reset-credits/route.js": MUTATION_CLASS.CONTROL_ONLY,
+  "src/sse/services/codexQuotaRecovery.js": MUTATION_CLASS.CONTROL_ONLY,
   "src/app/api/provider-nodes/[id]/route.js": MUTATION_CLASS.SYNC,
   "src/app/api/providers/[id]/route.js": MUTATION_CLASS.CONTROL_ONLY,
   // Web-login capture stores a fresh browser credential; dashboard-only path.
