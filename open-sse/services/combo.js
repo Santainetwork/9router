@@ -3,6 +3,7 @@
  */
 
 import { checkFallbackError, formatRetryAfter } from "./accountFallback.js";
+import { classifyClaudeError } from "../utils/claudeCloaking.js";
 import { unavailableResponse } from "../utils/error.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { parseModel } from "./model.js";
@@ -598,7 +599,16 @@ export async function handleComboChat({
 
       // Check if should fallback to next model
       const { provider } = parseModel(modelStr);
-      const { shouldFallback: accountFallback, cooldownMs, requestScoped } = checkFallbackError(result.status, errorText, 0, provider);
+      const claudeError = provider === "claude"
+        ? classifyClaudeError(result.status, errorText, result.headers)
+        : null;
+      const { shouldFallback: accountFallback, cooldownMs, requestScoped } = claudeError
+        ? {
+            shouldFallback: !claudeError.requestScoped,
+            cooldownMs: claudeError.cooldownMs || 0,
+            requestScoped: claudeError.requestScoped === true,
+          }
+        : checkFallbackError(result.status, errorText, 0, provider);
       // The body arriving here was already parsed and re-serialized by 9Router,
       // so this exact upstream 400 is an endpoint/parser limitation, commonly on
       // very large payloads. Keep ordinary semantic 400s terminal, but let a
