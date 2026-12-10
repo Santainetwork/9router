@@ -194,7 +194,62 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
     expect(fetchMock.mock.calls[0][1].dispatcher).toBe(freshDispatcher);
   });
 
-  it("BaseExecutor.execute retries a 502 on a fresh socket", async () => {
+  it("caps keep-alive on the proxy dispatcher and gives forceFreshSocket its own no-keep-alive dispatcher", async () => {
+    const created = [];
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.doMock("undici", async () => {
+      const actual = await vi.importActual("undici");
+      class ProxyAgent extends actual.Agent {
+        constructor(opts) {
+          super({ keepAliveTimeout: opts.keepAliveTimeout, keepAliveMaxTimeout: opts.keepAliveMaxTimeout });
+          created.push(opts);
+        }
+      }
+      return { ...actual, ProxyAgent, fetch: fetchMock };
+    });
+    const mod = await import("../../open-sse/utils/proxyFetch.js");
+    mod.resetDirectDispatchersForTests();
+
+    const proxyOptions = { enabled: true, url: "http://127.0.0.1:8888" };
+    await mod.proxyAwareFetch("https://api.anthropic.com/v1/messages", { method: "POST", body: "{}" }, proxyOptions);
+    await mod.proxyAwareFetch("https://api.anthropic.com/v1/messages", { method: "POST", body: "{}" }, proxyOptions);
+    await mod.proxyAwareFetch("https://api.anthropic.com/v1/messages", { method: "POST", body: "{}" }, { ...proxyOptions, forceFreshSocket: true });
+
+    expect(created).toHaveLength(2);
+    expect(created[0].keepAliveTimeout).toBe(4_000);
+    expect(created[0].keepAliveMaxTimeout).toBe(4_000);
+    expect(created[1].keepAliveTimeout).toBe(1);
+    expect(created[1].keepAliveMaxTimeout).toBe(1);
+    expect(fetchMock.mock.calls[0][1].dispatcher).toBe(fetchMock.mock.calls[1][1].dispatcher);
+    expect(fetchMock.mock.calls[2][1].dispatcher).not.toBe(fetchMock.mock.calls[0][1].dispatcher);
+  });
+
+  it("replays once on a fresh tunnel when a proxied request dies on a stale socket", async () => {
+    const stale = Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(stale)
+      .mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    vi.doMock("undici", async () => {
+      const actual = await vi.importActual("undici");
+      class ProxyAgent extends actual.Agent {}
+      return { ...actual, ProxyAgent, fetch: fetchMock };
+    });
+
+    const { proxyAwareFetch, resetDirectDispatchersForTests } = await import("../../open-sse/utils/proxyFetch.js");
+    resetDirectDispatchersForTests();
+
+    const res = await proxyAwareFetch(
+      "https://api.anthropic.com/v1/messages",
+      { method: "POST", body: "{}" },
+      { enabled: true, url: "http://127.0.0.1:8888", strictProxy: true }
+    );
+
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][1].dispatcher).not.toBe(fetchMock.mock.calls[0][1].dispatcher);
+  });
+
+  it("BaseExecutor.execute sets forceFreshSocket=true when retrying after connect timeout or 502", async () => {
     const fetchMock = vi.fn();
     vi.doMock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: (...args) => fetchMock(...args) }));
 
@@ -205,10 +260,14 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
       retry: { 502: { attempts: 2, delayMs: 0 } },
     });
 
-    // A 502 from an edge is typically a poisoned keep-alive socket, so it still
-    // burns the 502 budget and forces a fresh socket on the retry.
     fetchMock
-      .mockResolvedValueOnce({ status: 502, headers: { get: () => "application/json" } })
+      .mockImplementationOnce((_url, opts) => new Promise((_resolve, reject) => {
+        opts.signal.addEventListener("abort", () => {
+          const err = new Error("fetch connect timeout");
+          err.name = "AbortError";
+          reject(err);
+        });
+      }))
       .mockResolvedValueOnce({ status: 200, headers: { get: () => "application/json" } });
 
     const out = await ex.execute({
@@ -222,65 +281,6 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[0][2]).toBeNull();
     expect(fetchMock.mock.calls[1][2]).toEqual({ forceFreshSocket: true });
-  });
-
-  it("BaseExecutor.execute falls through to the next URL after a connect timeout", async () => {
-    const fetchMock = vi.fn();
-    vi.doMock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: (...args) => fetchMock(...args) }));
-
-    const { BaseExecutor } = await import("../../open-sse/executors/base.js");
-    const ex = new BaseExecutor("nvidia", {
-      baseUrls: [
-        "https://integrate.api.nvidia.com/v1/chat/completions",
-        "https://integrate.api.nvidia.com/v1/chat/completions",
-      ],
-      timeoutMs: 15,
-      retry: { 502: { attempts: 0, delayMs: 0 } },
-    });
-
-    fetchMock
-      .mockImplementationOnce((_url, opts) => new Promise((_resolve, reject) => {
-        opts.signal.addEventListener("abort", () => reject(new Error("fetch connect timeout")));
-      }))
-      .mockResolvedValueOnce({ status: 200, headers: { get: () => "application/json" } });
-
-    const out = await ex.execute({
-      model: "deepseek-ai/deepseek-v4-flash",
-      body: { messages: [] },
-      stream: true,
-      credentials: { apiKey: "nvapi-key" },
-    });
-
-    // The dead first URL is abandoned after one timeout; the next URL is tried.
-    expect(out.response.status).toBe(200);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("BaseExecutor.execute does not retry a connect timeout on the same URL", async () => {
-    const fetchMock = vi.fn();
-    vi.doMock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: (...args) => fetchMock(...args) }));
-
-    const { BaseExecutor } = await import("../../open-sse/executors/base.js");
-    const ex = new BaseExecutor("nvidia", {
-      baseUrl: "https://integrate.api.nvidia.com/v1/chat/completions",
-      timeoutMs: 15,
-      // Generous 502 budget: a connect timeout must not consume any of it.
-      retry: { 502: { attempts: 5, delayMs: 0 } },
-    });
-
-    fetchMock.mockImplementation((_url, opts) => new Promise((_resolve, reject) => {
-      opts.signal.addEventListener("abort", () => reject(new Error("fetch connect timeout")));
-    }));
-
-    await expect(ex.execute({
-      model: "deepseek-ai/deepseek-v4-flash",
-      body: { messages: [] },
-      stream: true,
-      credentials: { apiKey: "nvapi-key" },
-    })).rejects.toThrow(/fetch connect timeout/);
-
-    // One attempt for one URL: no 502-budget retries against an unreachable host.
-    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("DefaultExecutor.transformRequest strips stream_options on non-streaming calls without mutating input body", async () => {

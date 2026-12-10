@@ -31,6 +31,11 @@ export async function register() {
     const { installCatalogSource } = await import("open-sse/providers/catalogOverride.js");
     await installCatalogSource();
 
+    // Server-only: the caps a user declared for a custom model live in the
+    // database; handed to capabilities.js the same way.
+    const { installCustomCapsSource } = await import("open-sse/providers/customCapsOverride.js");
+    await installCustomCapsSource();
+
     // Only the control process owns the recurring catalog refresh. API workers
     // read the catalog the control process wrote, so they skip the sync to avoid
     // N replicas racing to rewrite the same file.
