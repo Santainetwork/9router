@@ -1247,7 +1247,6 @@ export default function BasicChatPageClient() {
                               </div>
                             </div>
                             {(mode === "compare" ? compareModels.some((item) => item.id === model.id) : isActive) ? <span className="material-symbols-outlined text-[18px] text-info shrink-0">check_circle</span> : null}
-                          </div>
                         </button>
                       );
                     })}

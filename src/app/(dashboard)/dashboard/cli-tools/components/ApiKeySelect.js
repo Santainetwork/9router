@@ -84,22 +84,69 @@ export default function ApiKeySelect({ value, onChange, apiKeys = [], className 
               {value === key.key && <span className="material-symbols-outlined text-[16px]">check</span>}
             </button>
           ))}
-          {canSave && <option value={SAVE_VALUE}>+ Save current as...</option>}
-        </select>
-        {isSaved && (
-          <button type="button" onClick={handleDeleteSaved} className="p-1 text-text-muted hover:text-danger rounded transition-colors shrink-0" title="Delete saved key">
-            <span className="material-symbols-outlined text-[14px]">delete</span>
-          </button>
-        )}
-      </div>
-      {isCustom && (
-        <input
-          type="text"
-          value={inputValue}
-          onChange={handleCustomInput}
-          placeholder="sk-..."
-          className="w-full min-w-0 px-2 py-2 bg-surface rounded border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5"
-        />
-      )}    </div>
+
+          {savedKeys.map((preset) => (
+            <div key={preset.name} className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => choose(preset.key)}
+                aria-pressed={value === preset.key}
+                className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition-colors ${
+                  value === preset.key ? "bg-primary/10 text-primary" : "text-text-main hover:bg-surface-2"
+                }`}
+              >
+                <span className="min-w-0 truncate font-mono">{preset.name ? `${preset.name} · ` : ""}{mask(preset.key)}</span>
+                {value === preset.key && <span className="material-symbols-outlined text-[16px]">check</span>}
+              </button>
+              <button
+                type="button"
+                onClick={() => removeSaved(preset.name)}
+                title="Delete saved key"
+                aria-label="Delete saved key"
+                className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: "16px" }}>delete</span>
+              </button>
+            </div>
+          ))}
+
+          {apiKeys.length === 0 && savedKeys.length === 0 && (
+            <p className="px-1 py-1 text-xs text-text-muted">No saved keys yet — paste a custom key below.</p>
+          )}
+
+          <div className="mt-2 rounded-2xl border border-border bg-surface-2/50 p-3">
+            <p className="text-xs font-medium text-text-main">Use a custom key</p>
+            <p id="custom-key-help" className="mt-0.5 text-xs text-text-muted">Paste a key that is not in the list.</p>
+            <div className="mt-2 flex items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <input
+                  type={showDraft ? "text" : "password"}
+                  value={draftKey}
+                  onChange={(event) => setDraftKey(event.target.value)}
+                  onKeyDown={(event) => { if (event.key === "Enter") useCustom(); }}
+                  placeholder="sk-..."
+                  aria-label="Custom API key"
+                  aria-describedby="custom-key-help"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="h-9 w-full rounded-full pl-3 pr-10 font-mono text-xs text-text-main lg-inset focus:outline-none focus:ring-2 focus:ring-brand-500/25"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowDraft((visible) => !visible)}
+                  aria-label={showDraft ? "Hide custom API key" : "Show custom API key"}
+                  className="absolute right-1 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-black/5 hover:text-text-main dark:hover:bg-white/8"
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: "16px" }}>{showDraft ? "visibility_off" : "visibility"}</span>
+                </button>
+              </div>
+              <Button size="sm" onClick={useCustom} disabled={!draftKey.trim()}>
+                Use key
+              </Button>
+            </div>
+          </div>
+        </div>
+      </Modal>
+    </div>
   );
 }

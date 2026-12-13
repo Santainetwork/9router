@@ -148,22 +148,36 @@ export default function BaseUrlSelect({
               )}
             </div>
           ))}
-          {canSave && <option value={SAVE_VALUE}>+ Save current as...</option>}
-        </select>
-        {isSaved && (
-          <button type="button" onClick={handleDeleteSaved} className="p-1 text-text-muted hover:text-danger rounded transition-colors shrink-0" title="Delete saved endpoint">
-            <span className="material-symbols-outlined text-[14px]">delete</span>
-          </button>
-        )}
-      </div>
-      {isCustom && (
-        <input
-          type="text"
-          value={customInput}
-          onChange={handleCustomInput}
-          placeholder={withV1 ? "https://example.com/v1" : "https://example.com"}
-          className="w-full min-w-0 px-2 py-2 bg-surface rounded border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5"
-        />
-      )}    </div>
+
+          {options.length === 0 && (
+            <p className="px-1 py-1 text-xs text-text-muted">No endpoints available — enter one below.</p>
+          )}
+
+          <div className="mt-2 rounded-2xl border border-border bg-surface-2/50 p-3">
+            <p className="text-xs font-medium text-text-main">Use a custom endpoint</p>
+            <p id="custom-endpoint-help" className="mt-0.5 text-xs text-text-muted">
+              {withV1 ? "Use a URL ending in /v1." : "Use the full base URL."}
+            </p>
+            <div className="mt-2 flex items-center gap-2">
+              <input
+                type="url"
+                value={draftUrl}
+                onChange={(event) => setDraftUrl(event.target.value)}
+                onKeyDown={(event) => { if (event.key === "Enter") useCustom(); }}
+                placeholder={withV1 ? "https://example.com/v1" : "https://example.com"}
+                aria-label="Custom endpoint"
+                aria-describedby="custom-endpoint-help"
+                autoComplete="off"
+                spellCheck={false}
+                className="h-9 min-w-0 flex-1 rounded-full px-3 font-mono text-xs text-text-main lg-inset focus:outline-none focus:ring-2 focus:ring-brand-500/25"
+              />
+              <Button size="sm" onClick={useCustom} disabled={!draftUrl.trim()}>
+                Use
+              </Button>
+            </div>
+          </div>
+        </div>
+      </Modal>
+    </div>
   );
 }

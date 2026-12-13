@@ -235,8 +235,6 @@ export default function LoginPage() {
                   />
                   {error && <p className="text-xs text-danger">{error}</p>}
                   {retryAfter > 0 && (
-                    <p className="text-xs text-warning">
-                  {retryAfter > 0 && (
                     <p role="status" className="text-xs text-warning dark:text-warning">                      Locked. Retry in <span className="font-mono">{retryAfter}s</span>.
                     </p>
                   )}
