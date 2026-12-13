@@ -125,15 +125,33 @@ function DashboardLayoutCurrent({ children }) {
     }
   }, []);
 
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    document.documentElement.classList.add("lg-sidebar-open");
+    const handleEscape = (event) => {
+      if (event.key === "Escape") setSidebarOpen(false);
+    };
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.documentElement.classList.remove("lg-sidebar-open");
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [sidebarOpen]);
+
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-bg">
-      <div className="fixed top-4 right-4 z-[80] flex w-[min(92vw,380px)] flex-col gap-2" aria-live="polite" aria-relevant="additions text">
+    <div className="flex h-dvh w-full overflow-hidden bg-bg lg-stage lg-app-shell">
+      <div className="lg-ambient" aria-hidden="true">
+        <span className="lg-blob lg-blob-1" />
+        <span className="lg-blob lg-blob-2" />
+        <span className="lg-blob lg-blob-3" />
+      </div>
+      <div className="lg-toast-region fixed z-[80] flex w-[min(92vw,380px)] flex-col gap-2" aria-live="polite" aria-relevant="additions text">
         {notifications.map((n) => {
           const style = getToastStyle(n.type);
           return (
             <div
               key={n.id}
-              className={`rounded-lg border px-3 py-2 shadow-lg backdrop-blur-sm ${style.wrapper}`}
+              className={`lg-toast lg-materialize rounded-[18px] border px-3.5 py-2.5 ${style.wrapper}`}
             >
               <div className="flex items-start gap-2">
                 <span className="material-symbols-outlined text-[18px] leading-5" aria-hidden="true">{style.icon}</span>
@@ -162,9 +180,9 @@ function DashboardLayoutCurrent({ children }) {
       {/* Mobile sidebar overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/40 lg:hidden"
-          onClick={closeSidebar}
           aria-hidden="true"
+          className="fixed inset-0 z-40 lg-scrim lg:hidden"
+          onClick={closeSidebar}
         />
       )}
 
@@ -191,7 +209,7 @@ function DashboardLayoutCurrent({ children }) {
           try { globalThis.localStorage?.setItem("dashboard-sidebar-compact", String(next)); } catch {}
           return next;
         })} sidebarCompact={sidebarCompact} />
-        <div className={`flex-1 overflow-y-auto custom-scrollbar ${pathname === "/dashboard/basic-chat" ? "" : "px-3 py-4 sm:p-5 lg:p-6"} ${pathname === "/dashboard/basic-chat" ? "flex flex-col overflow-hidden" : ""}`}>
+        <div className={`lg-scroll-region flex-1 overflow-y-auto custom-scrollbar ${pathname === "/dashboard/basic-chat" ? "" : "px-3 py-4 sm:p-5 lg:p-6"} ${pathname === "/dashboard/basic-chat" ? "flex flex-col overflow-hidden" : ""}`}>
           <div className={`${pathname === "/dashboard/basic-chat" ? "flex-1 w-full h-full flex flex-col" : "max-w-7xl mx-auto"}`}>{children}</div>
         </div>
       </main>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import PropTypes from "prop-types";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -133,20 +134,19 @@ export default function Sidebar({ onClose, compact = false }) {
 
   return (
     <>
-      <aside className={cn("flex h-full w-[min(85vw,18rem)] flex-col border-r border-border-subtle bg-vibrancy backdrop-blur-xl min-h-full", compact ? "lg:w-16" : "lg:w-64")}>
+      <aside aria-label="Sidebar" className={cn("flex w-72 flex-col lg-glass-strong lg-pane rounded-[28px] overflow-hidden transition-colors duration-300 h-full", compact && "lg:w-16") }>
         {/* Traffic lights */}
-        <div className={cn("flex items-center gap-2 px-6 pt-5 pb-2", compact && "lg:hidden")}>
+        <div className={cn("flex items-center gap-2 px-5 pt-4 pb-1.5", compact && "lg:hidden")}>
           <div className="w-3 h-3 rounded-full bg-[#FF5F56]" />
           <div className="w-3 h-3 rounded-full bg-[#FFBD2E]" />
           <div className="w-3 h-3 rounded-full bg-[#27C93F]" />
         </div>
 
         {/* Logo */}
-        <div className={cn("px-4 py-3 flex flex-col gap-2", compact && "lg:px-2")}>
-          <Link href="/dashboard" className={cn("flex items-center gap-3", compact && "lg:justify-center lg:gap-0 lg:px-0")}>
-            <div className="flex items-center justify-center size-9 rounded-[10px] bg-gradient-to-br from-brand-600 to-brand-700 shadow-[var(--shadow-warm)]">
-              <span className="material-symbols-outlined text-white text-[20px]" aria-hidden="true">hub</span>
-            </div>
+        <div className="px-5 py-3 flex flex-col gap-2">
+          <Link href="/dashboard" className="flex items-center gap-3">
+            <div className="flex items-center justify-center size-9 rounded-[12px] bg-gradient-to-br from-brand-500 to-brand-700 ring-1 ring-black/5 dark:ring-white/10">
+              <span className="material-symbols-outlined text-white text-[20px]">hub</span>            </div>
             <div className={cn("flex flex-col min-w-0", compact && "lg:hidden")}>
               <p className="text-lg font-semibold tracking-tight text-text-main truncate max-w-[170px]">
                 {appName || APP_CONFIG.name}
@@ -157,14 +157,12 @@ export default function Sidebar({ onClose, compact = false }) {
           </Link>
           {updateInfo && !compact && (
             <div className="flex flex-col gap-1.5 rounded p-1 -m-1">
-              <span className="text-xs font-semibold text-success dark:text-warning">
-                ↑ New version available: v{updateInfo.latestVersion}
+              <span className="text-xs font-semibold text-success dark:text-warning">                ↑ New version available: v{updateInfo.latestVersion}
               </span>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowUpdateModal(true)}
-                  className="px-2 py-1 rounded bg-success/25 hover:bg-success/25 dark:bg-warning/25 dark:hover:bg-warning/25 text-white text-[11px] font-semibold transition-colors cursor-pointer"
-                >
+                  className="px-2 py-1 rounded bg-success hover:bg-success dark:bg-warning dark:hover:bg-warning dark:text-[#1a1a1a] text-[11px] font-semibold transition-colors cursor-pointer"                >
                   Update now
                 </button>
                 <button
@@ -172,8 +170,7 @@ export default function Sidebar({ onClose, compact = false }) {
                   title="Copy install command"
                   className="flex-1 text-left hover:opacity-80 transition-opacity cursor-pointer min-w-0"
                 >
-                  <code className="block text-[10px] text-success dark:text-success font-mono truncate">
-                    {copied ? "✓ copied!" : INSTALL_CMD}
+                  <code className="block text-[10px] text-success/80 dark:text-warning/70 font-mono truncate">                    {copied ? "✓ copied!" : INSTALL_CMD}
                   </code>
                 </button>
               </div>
@@ -182,26 +179,26 @@ export default function Sidebar({ onClose, compact = false }) {
         </div>
 
         {/* Navigation */}
-        <nav className={cn("flex-1 px-3 py-1 space-y-0.5 overflow-y-auto custom-scrollbar", compact && "lg:px-2")}>
-          {navItems.map((item) => (
+        <nav aria-label="Main navigation" className="flex-1 px-3 py-1 space-y-0.5 overflow-y-auto custom-scrollbar">          {navItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
+
+              aria-current={isActive(item.href) ? "page" : undefined}
               onClick={onClose}
               aria-current={isActive(item.href) ? "page" : undefined}
               aria-label={compact ? item.label : undefined}
               title={compact ? item.label : undefined}
               className={cn(
-                "flex min-h-9 items-center gap-3 px-3 py-1 rounded-lg transition-[background-color,color] group",
-                compact && "lg:justify-center lg:gap-0 lg:px-0",
-                isActive(item.href)
-                  ? "bg-primary/10 text-primary"
-                  : "text-text-muted hover:bg-surface-2 hover:text-text-main"
+                "lg-nav-item flex items-center gap-2.5 px-3 py-1 rounded-full transition-all group",
+                compact && "lg:justify-center lg:gap-0 lg:px-0",                isActive(item.href)
+                  ? "lg-nav-active text-text-main"
+                  : "text-text-muted hover:text-text-main"
               )}
             >
               <span
                 className={cn(
-                  "material-symbols-outlined text-[18px]",
+                  "material-symbols-outlined text-[12px]",
                   isActive(item.href) ? "fill-1" : "group-hover:text-primary transition-colors"
                 )}
               >
@@ -212,49 +209,47 @@ export default function Sidebar({ onClose, compact = false }) {
           ))}
 
           {/* System section */}
-          <div className="pt-3 mt-2 space-y-0.5">
-            <p className={cn("px-4 text-xs font-semibold text-text-muted/90 uppercase tracking-wider mb-2", compact && "lg:hidden")}>
-              System
+          <div className="pt-4 mt-2 space-y-0.5">
+            <p className="px-3 text-[11px] font-semibold text-text-muted uppercase tracking-wider mb-1.5">              System
             </p>
 
             {/* Media Providers accordion */}
             <button
+              type="button"
+              aria-expanded={mediaOpen}
+              aria-controls="media-providers-subnav"
               onClick={() => setMediaOpen((v) => !v)}
               aria-expanded={mediaOpen}
               aria-label={compact ? "Media Providers" : undefined}
               title={compact ? "Media Providers" : undefined}
               className={cn(
-                "w-full flex min-h-9 items-center gap-3 px-3 py-1 rounded-lg transition-[background-color,color] group",
-                compact && "lg:justify-center lg:gap-0 lg:px-0",
-                pathname.startsWith("/dashboard/media-providers")
-                  ? "bg-primary/10 text-primary"
-                  : "text-text-muted hover:bg-surface-2 hover:text-text-main"
+                "w-full lg-nav-item flex items-center gap-2.5 px-3 py-1 rounded-full transition-all group",
+                compact && "lg:justify-center lg:gap-0 lg:px-0",                pathname.startsWith("/dashboard/media-providers")
+                  ? "lg-nav-active text-text-main"
+                  : "text-text-muted hover:text-text-main"
               )}
             >
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">perm_media</span>
-              <span className={cn("text-[13px] font-medium flex-1 text-left", compact && "lg:sr-only")}>Media Providers</span>
-              <span className={cn("material-symbols-outlined text-[14px] transition-transform", compact && "lg:hidden")} style={{ transform: mediaOpen ? "rotate(180deg)" : "rotate(0deg)" }}>
-                expand_more
+              <span className="material-symbols-outlined text-[12px]">perm_media</span>
+              <span className="text-[13px] font-medium flex-1 text-left">Media Providers</span>
+              <span className="material-symbols-outlined text-[10px] transition-transform" style={{ transform: mediaOpen ? "rotate(180deg)" : "rotate(0deg)" }}>                expand_more
               </span>
             </button>
             {mediaOpen && (
-              <div className={cn("pl-4", compact && "lg:hidden")}>
-                {MEDIA_PROVIDER_KINDS.filter((k) => VISIBLE_MEDIA_KINDS.includes(k.id)).map((kind) => (
+              <div id="media-providers-subnav" className="pl-3">                {MEDIA_PROVIDER_KINDS.filter((k) => VISIBLE_MEDIA_KINDS.includes(k.id)).map((kind) => (
                   <Link
                     key={kind.id}
                     href={`/dashboard/media-providers/${kind.id}`}
                     onClick={onClose}
                     aria-current={pathname.startsWith(`/dashboard/media-providers/${kind.id}`) ? "page" : undefined}
                     className={cn(
-                      "flex items-center gap-3 px-4 py-1 rounded-lg transition-all group",
+                      "lg-nav-item flex items-center gap-2 px-3.5 py-1 rounded-full transition-all group",
                       pathname.startsWith(`/dashboard/media-providers/${kind.id}`)
-                        ? "bg-primary/10 text-primary"
-                        : "text-text-muted hover:bg-surface-2 hover:text-text-main"
+                        ? "lg-nav-active text-text-main"
+                        : "text-text-muted hover:text-text-main"
                     )}
                   >
-                    <span className="material-symbols-outlined text-[16px]">{kind.icon}</span>
-                    <span className={cn("text-sm", compact && "lg:sr-only")}>{kind.label}</span>
-                  </Link>
+                    <span className="material-symbols-outlined text-[11px]">{kind.icon}</span>
+                    <span className="text-[13px]">{kind.label}</span>                  </Link>
                 ))}
                 <Link
                   key={COMBINED_WEB_ITEM.id}
@@ -262,15 +257,14 @@ export default function Sidebar({ onClose, compact = false }) {
                   onClick={onClose}
                   aria-current={pathname.startsWith(COMBINED_WEB_ITEM.href) ? "page" : undefined}
                   className={cn(
-                    "flex items-center gap-3 px-4 py-1 rounded-lg transition-all group",
+                    "lg-nav-item flex items-center gap-2 px-3.5 py-1 rounded-full transition-all group",
                     pathname.startsWith(COMBINED_WEB_ITEM.href)
-                      ? "bg-primary/10 text-primary"
-                      : "text-text-muted hover:bg-surface-2 hover:text-text-main"
+                      ? "lg-nav-active text-text-main"
+                      : "text-text-muted hover:text-text-main"
                   )}
                 >
-                  <span className="material-symbols-outlined text-[16px]">{COMBINED_WEB_ITEM.icon}</span>
-                  <span className={cn("text-sm", compact && "lg:sr-only")}>{COMBINED_WEB_ITEM.label}</span>
-                </Link>
+                  <span className="material-symbols-outlined text-[11px]">{COMBINED_WEB_ITEM.icon}</span>
+                  <span className="text-[13px]">{COMBINED_WEB_ITEM.label}</span>                </Link>
               </div>
             )}
 
@@ -278,21 +272,22 @@ export default function Sidebar({ onClose, compact = false }) {
               <Link
                 key={item.href}
                 href={item.href}
+
+                aria-current={isActive(item.href) ? "page" : undefined}
                 onClick={onClose}
                 aria-current={isActive(item.href) ? "page" : undefined}
                 aria-label={compact ? item.label : undefined}
                 title={compact ? item.label : undefined}
                 className={cn(
-                  "flex min-h-9 items-center gap-3 px-3 py-1 rounded-lg transition-all group",
-                  compact && "lg:justify-center lg:gap-0 lg:px-0",
-                  isActive(item.href)
-                    ? "bg-primary/10 text-primary"
-                    : "text-text-muted hover:bg-surface-2 hover:text-text-main"
+                  "lg-nav-item flex items-center gap-2.5 px-3 py-1 rounded-full transition-all group",
+                  compact && "lg:justify-center lg:gap-0 lg:px-0",                  isActive(item.href)
+                    ? "lg-nav-active text-text-main"
+                    : "text-text-muted hover:text-text-main"
                 )}
               >
                 <span
                   className={cn(
-                    "material-symbols-outlined text-[18px]",
+                    "material-symbols-outlined text-[12px]",
                     isActive(item.href) ? "fill-1" : "group-hover:text-primary transition-colors"
                   )}
                 >
@@ -309,21 +304,22 @@ export default function Sidebar({ onClose, compact = false }) {
                 <Link
                   key={item.href}
                   href={item.href}
+
+                  aria-current={isActive(item.href) ? "page" : undefined}
                   onClick={onClose}
                   aria-current={isActive(item.href) ? "page" : undefined}
                   aria-label={compact ? item.label : undefined}
                   title={compact ? item.label : undefined}
                   className={cn(
-                    "flex min-h-9 items-center gap-3 px-3 py-1 rounded-lg transition-all group",
-                    compact && "lg:justify-center lg:gap-0 lg:px-0",
-                    isActive(item.href)
-                      ? "bg-primary/10 text-primary"
-                      : "text-text-muted hover:bg-surface-2 hover:text-text-main"
+                    "lg-nav-item flex items-center gap-2.5 px-3 py-1 rounded-full transition-all group",
+                    compact && "lg:justify-center lg:gap-0 lg:px-0",                    isActive(item.href)
+                      ? "lg-nav-active text-text-main"
+                      : "text-text-muted hover:text-text-main"
                   )}
                 >
                   <span
                     className={cn(
-                      "material-symbols-outlined text-[18px]",
+                      "material-symbols-outlined text-[12px]",
                       isActive(item.href) ? "fill-1" : "group-hover:text-primary transition-colors"
                     )}
                   >
@@ -343,17 +339,15 @@ export default function Sidebar({ onClose, compact = false }) {
               aria-label={compact ? "9Remote" : undefined}
               title={compact ? "9Remote" : undefined}
               className={cn(
-                "flex min-h-9 items-center gap-3 px-3 py-1 rounded-lg transition-all group w-full",
+                "lg-nav-item flex items-center gap-3 px-3 py-1.5 rounded-full transition-all group w-full",
                 compact && "lg:justify-center lg:gap-0 lg:px-0",
-                "text-text-muted hover:bg-surface-2 hover:text-text-main"
-              )}
+                "text-text-muted hover:text-text-main"              )}
             >
-              <span className="material-symbols-outlined text-[18px] group-hover:text-primary transition-colors">
+              <span className="material-symbols-outlined text-[12px] group-hover:text-primary transition-colors">
                 computer
               </span>
-              <span className={cn("text-[13px] font-medium", compact && "lg:sr-only")}>9Remote</span>
-              <span className={cn("ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded-[3px] bg-warning/15 text-warning dark:text-warning", compact && "lg:hidden")}>
-                HOT
+              <span className="text-[13px] font-medium">9Remote</span>
+              <span className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded-[3px] bg-warning/15 text-warning dark:text-warning">                HOT
               </span>
             </a>
 
@@ -366,12 +360,11 @@ export default function Sidebar({ onClose, compact = false }) {
               aria-label={compact ? "9English" : undefined}
               title={compact ? "9English" : undefined}
               className={cn(
-                "flex min-h-9 items-center gap-3 px-3 py-1 rounded-lg transition-all group w-full",
+                "lg-nav-item flex items-center gap-3 px-3 py-1.5 rounded-full transition-all group w-full",
                 compact && "lg:justify-center lg:gap-0 lg:px-0",
-                "text-text-muted hover:bg-surface-2 hover:text-text-main"
-              )}
+                "text-text-muted hover:text-text-main"              )}
             >
-              <span className="material-symbols-outlined text-[18px] group-hover:text-primary transition-colors">
+              <span className="material-symbols-outlined text-[12px] group-hover:text-primary transition-colors">
                 translate
               </span>
               <span className={cn("text-[13px] font-medium", compact && "lg:sr-only")}>9English</span>
@@ -380,21 +373,21 @@ export default function Sidebar({ onClose, compact = false }) {
             {/* Settings */}
             <Link
               href="/dashboard/profile"
+              aria-current={isActive("/dashboard/profile") ? "page" : undefined}
               onClick={onClose}
               aria-current={isActive("/dashboard/profile") ? "page" : undefined}
               aria-label={compact ? "Settings" : undefined}
               title={compact ? "Settings" : undefined}
               className={cn(
-                "flex min-h-9 items-center gap-3 px-3 py-1 rounded-lg transition-all group",
-                compact && "lg:justify-center lg:gap-0 lg:px-0",
-                isActive("/dashboard/profile")
-                  ? "bg-primary/10 text-primary"
-                  : "text-text-muted hover:bg-surface-2 hover:text-text-main"
+                "lg-nav-item flex items-center gap-2.5 px-3 py-1 rounded-full transition-all group",
+                compact && "lg:justify-center lg:gap-0 lg:px-0",                isActive("/dashboard/profile")
+                  ? "lg-nav-active text-text-main"
+                  : "text-text-muted hover:text-text-main"
               )}
             >
               <span
                 className={cn(
-                  "material-symbols-outlined text-[18px]",
+                  "material-symbols-outlined text-[12px]",
                   isActive("/dashboard/profile") ? "fill-1" : "group-hover:text-primary transition-colors"
                 )}
               >
@@ -424,9 +417,14 @@ export default function Sidebar({ onClose, compact = false }) {
         variant="primary"
       />
 
-      {/* Disconnected / Updating Overlay */}
-      {(isDisconnected || isUpdating) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-6">
+      {/* Disconnected / Updating Overlay — portal avoids clipping by the mobile transform */}
+      {(isDisconnected || isUpdating) && typeof document !== "undefined" && createPortal(
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Server status"
+          className="fixed inset-0 z-[100] flex items-center justify-center lg-scrim p-6"
+        >
           {isUpdating ? (
             <ManualUpdatePanel
               latestVersion={updateInfo?.latestVersion}
@@ -440,16 +438,16 @@ export default function Sidebar({ onClose, compact = false }) {
           ) : (
             <div className="text-center p-8">
               <div className="flex items-center justify-center size-16 rounded-full bg-danger/20 text-danger mx-auto mb-4">
-                <span className="material-symbols-outlined text-[32px]">power_off</span>
-              </div>
-              <h2 className="text-xl font-semibold text-white mb-2">Server Disconnected</h2>
+                <span aria-hidden="true" className="material-symbols-outlined text-[32px]">power_off</span>              </div>
+              <h2 className="text-xl font-semibold text-text-main mb-2">Server Disconnected</h2>
               <p className="text-text-muted mb-6">The proxy server has been stopped.</p>
               <Button variant="secondary" onClick={() => globalThis.location.reload()}>
                 Reload Page
               </Button>
             </div>
           )}
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );
@@ -463,14 +461,13 @@ Sidebar.propTypes = {
 function ManualUpdatePanel({ latestVersion, installCmd, copied, onCopyAndShutdown, onCancel, countdown, isDisconnected }) {
   const isCountingDown = countdown > 0;
   return (
-    <div className="w-full max-w-lg rounded-xl bg-surface/95 border border-white/10 p-6 text-white">
+    <div className="w-full max-w-lg rounded-[28px] lg-glass-strong border border-border p-6 text-text-main">
       <div className="flex items-center gap-3 mb-4">
-        <div className="flex items-center justify-center size-11 rounded-full bg-warning/20 text-warning">
-          <span className="material-symbols-outlined text-[24px]">content_copy</span>
-        </div>
+        <div className="flex items-center justify-center size-11 rounded-full bg-warning/15 text-warning dark:text-warning">
+          <span aria-hidden="true" className="material-symbols-outlined text-[24px]">content_copy</span>        </div>
         <div>
           <h2 className="text-lg font-semibold">Update 9Router{latestVersion ? ` to v${latestVersion}` : ""}</h2>
-          <p className="text-xs text-white/60">
+          <p className="text-xs text-text-muted">
             {isDisconnected
               ? "Server stopped. Paste the command into a terminal to install."
               : isCountingDown
@@ -480,16 +477,14 @@ function ManualUpdatePanel({ latestVersion, installCmd, copied, onCopyAndShutdow
         </div>
       </div>
 
-      <p className="text-sm text-white/80 mb-2">Install command:</p>
-      <div className="w-full px-3 py-2 rounded bg-white/5 mb-4">
-        <code className="text-xs font-mono text-warning break-all">{installCmd}</code>
-      </div>
+      <p className="text-sm text-text-main mb-2">Install command:</p>
+      <div className="w-full px-3 py-2 rounded-[12px] lg-inset mb-4">
+        <code className="text-xs font-mono text-warning dark:text-warning break-all">{installCmd}</code>      </div>
 
-      <ol className="text-xs text-white/70 space-y-1 list-decimal list-inside mb-4">
+      <ol className="text-xs text-text-muted space-y-1 list-decimal list-inside mb-4">
         <li>Click <strong>Copy & Shutdown</strong> below.</li>
         <li>Paste the command into your terminal and press Enter.</li>
-        <li>Run <code className="px-1 rounded bg-white/10 text-success">9router</code> again after install.</li>
-      </ol>
+        <li>Run <code className="px-1 rounded bg-surface-2 text-success dark:text-success">9router</code> again after install.</li>      </ol>
 
       {isDisconnected ? (
         <Button variant="secondary" fullWidth onClick={() => globalThis.location.reload()}>

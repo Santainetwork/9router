@@ -21,6 +21,9 @@ export const KNOWN_MUTATION_SITES = Object.freeze({
   // runs in an API worker.
   "src/app/api/oauth/[provider]/[action]/route.js": MUTATION_CLASS.CONTROL_ONLY,
   "src/app/api/usage/[connectionId]/codex-reset-credits/route.js": MUTATION_CLASS.CONTROL_ONLY,
+  "src/app/api/usage/[connectionId]/claude-reset/route.js": MUTATION_CLASS.CONTROL_ONLY,
+  "src/lib/oauth/utils/server.js": MUTATION_CLASS.CONTROL_ONLY,
+  "src/sse/services/claudeQuotaRecovery.js": MUTATION_CLASS.CONTROL_ONLY,
   "src/sse/services/codexQuotaRecovery.js": MUTATION_CLASS.CONTROL_ONLY,
   "src/app/api/provider-nodes/[id]/route.js": MUTATION_CLASS.SYNC,
   "src/app/api/providers/[id]/route.js": MUTATION_CLASS.CONTROL_ONLY,

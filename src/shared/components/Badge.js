@@ -3,13 +3,13 @@
 import { cn } from "@/shared/utils/cn";
 
 const variants = {
-  default: "border border-border-subtle bg-surface-2 text-text-muted",
-  primary: "border border-primary/20 bg-primary/10 text-primary",
-  success: "border border-success/20 bg-success/10 text-success",
-  warning: "border border-warning/20 bg-warning/10 text-warning",
-  error: "border border-danger/20 bg-danger/10 text-danger",
-  info: "border border-info/20 bg-info/10 text-info",
-};
+  default: "bg-surface-2 text-text-muted",
+  neutral: "bg-surface-2 text-text-muted",
+  primary: "bg-brand-500/10 text-brand-700 dark:text-brand-300",
+  success: "bg-success/10 text-success dark:text-success",
+  warning: "bg-warning/10 text-warning dark:text-warning",
+  error: "bg-danger/10 text-danger dark:text-danger",
+  info: "bg-info/10 text-info dark:text-info",};
 
 const sizes = {
   sm: "px-2 py-0.5 text-[10px]",
@@ -29,6 +29,7 @@ export default function Badge({
     <span
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full font-semibold",
+        "border border-black/[0.06] dark:border-white/10",
         variants[variant],
         sizes[size],
         className

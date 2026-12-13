@@ -190,7 +190,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
 
   // The server-login card, shown in both the found and not-found states
   const renderServerLogin = () => (
-    <div className="bg-card p-3 rounded-lg border border-border flex flex-col gap-2">
+    <div className="bg-surface p-3 rounded-lg border border-border flex flex-col gap-2">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5">
           <span className="material-symbols-outlined text-primary text-base">login</span>
@@ -276,8 +276,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
             ) : (
               <div className="bg-success/5 dark:bg-success/20 p-3 rounded-lg border border-success/10 dark:border-success/25">
                 <div className="flex gap-2.5 items-start">
-                  <span className="material-symbols-outlined text-success dark:text-success text-lg mt-0.5">
-                    check_circle
+                  <span className="material-symbols-outlined text-success dark:text-success text-lg mt-0.5">                    check_circle
                   </span>
                   <div className="text-sm text-success dark:text-success">
                     <p className="font-medium">Xiaomi MiMo Desktop credentials found!</p>
@@ -309,7 +308,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
                 <div className="w-full border-t border-border" />
               </div>
               <div className="relative flex justify-center text-xs text-text-muted">
-                <span className="bg-card px-2">or</span>
+                <span className="bg-surface px-2">or</span>
               </div>
             </div>
 
@@ -323,8 +322,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
             <div className="bg-warning/5 dark:bg-warning/20 p-3 rounded-lg border border-warning/10 dark:border-warning/25">
               <div className="flex gap-2.5 items-start">
                 <span className="material-symbols-outlined text-warning dark:text-warning text-lg mt-0.5">info</span>
-                <div className="text-sm text-warning dark:text-warning">
-                  <p className="font-medium">No local Desktop credentials found</p>
+                <div className="text-sm text-warning dark:text-warning">                  <p className="font-medium">No local Desktop credentials found</p>
                   <p className="text-xs mt-0.5 opacity-80">
                     You can still sign in via browser — no Desktop client needed.
                   </p>
@@ -344,8 +342,8 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
 
         {/* Cluster selection sub-modal */}
         {showClusterModal && (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-            <div className="relative w-full max-w-sm bg-surface border border-border-subtle rounded-[14px] shadow-2xl p-5 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150">
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 lg-scrim fade-in">
+            <div role="dialog" aria-modal="true" aria-label="Select account cluster" tabIndex={-1} className="relative w-full max-w-sm lg-glass-strong rounded-[28px] p-5 flex flex-col gap-3.5 lg-materialize">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-primary text-lg">public</span>
@@ -354,7 +352,8 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
                 <button
                   type="button"
                   onClick={() => setShowClusterModal(false)}
-                  className="text-text-muted hover:text-text-primary p-1 rounded-md transition-colors cursor-pointer"
+                  aria-label="Close cluster selection"
+                  className="text-text-muted hover:text-text-primary p-2 rounded-full transition-colors cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-lg">close</span>
                 </button>

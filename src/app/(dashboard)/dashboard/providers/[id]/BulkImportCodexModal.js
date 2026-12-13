@@ -108,8 +108,7 @@ export default function BulkImportCodexModal({ isOpen, onClose, onSuccess }) {
           <div className="flex flex-col gap-2">
             <div
               className={`text-sm font-medium ${
-                result.failed > 0 ? "text-warning" : "text-success"
-              }`}
+                result.failed > 0 ? "text-warning" : "text-success"              }`}
             >
               ✓ {result.success} {translate("added")}
               {result.failed > 0 ? `, ✗ ${result.failed} ${translate("failed")}` : ""}
@@ -117,8 +116,7 @@ export default function BulkImportCodexModal({ isOpen, onClose, onSuccess }) {
             {failedItems.length > 0 && (
               <ul className="rounded border border-accent/20 bg-sidebar/50 p-2 text-xs font-mono max-h-40 overflow-y-auto">
                 {failedItems.map((item) => (
-                  <li key={item.index} className="text-danger">
-                    [{item.index}] {item.error}
+                  <li key={item.index} className="text-danger dark:text-danger">                    [{item.index}] {item.error}
                   </li>
                 ))}
               </ul>

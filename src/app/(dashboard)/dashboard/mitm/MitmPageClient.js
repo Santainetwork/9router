@@ -76,11 +76,10 @@ export default function MitmPageClient() {
 
   return (
     <div className="flex w-full flex-col gap-6">
-      <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-warning/10 border border-warning/30">
-        <span className="material-symbols-outlined text-[16px] text-warning dark:text-warning mt-0.5 shrink-0">warning</span>
-        <p className="text-xs text-danger dark:text-warning leading-relaxed">
-          ⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.
-        </p>
+      <div className="flex items-start gap-2 px-3 py-2 rounded-[12px] bg-warning/10 border border-warning/30">
+        <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-warning dark:text-warning mt-0.5 shrink-0">warning</span>
+        <p className="text-xs text-warning dark:text-warning leading-relaxed">
+          MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.        </p>
       </div>
 
       {/* MITM Server Card */}

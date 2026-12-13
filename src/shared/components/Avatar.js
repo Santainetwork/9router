@@ -29,8 +29,7 @@ export default function Avatar({
 
   // Generate color from name
   const getColorFromName = (name) => {
-    if (!name) return "bg-primary/10 text-primary";
-    const colors = [
+    if (!name) return "bg-primary/10 text-primary";    const colors = [
       "bg-danger/15 text-danger",
       "bg-warning/15 text-warning",
       "bg-success/15 text-success",

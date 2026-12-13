@@ -132,8 +132,7 @@ export default function MediaProviderDetailPage() {
 
       {/* Kind-specific notice (e.g. codex/image requires Plus) */}
       {!isCustom && provider.kindNotice?.[kind] && (
-        <div className="flex items-start gap-3 px-4 py-3 rounded-lg bg-warning/10 border border-warning/30 text-warning dark:text-warning">
-          <span className="material-symbols-outlined text-[20px] mt-0.5">warning</span>
+        <div className="flex items-start gap-3 px-4 py-3 rounded-lg bg-warning/10 border border-warning/30 text-warning dark:text-warning">          <span className="material-symbols-outlined text-[20px] mt-0.5">warning</span>
           <p className="text-sm">{provider.kindNotice[kind]}</p>
         </div>
       )}
@@ -148,8 +147,7 @@ export default function MediaProviderDetailPage() {
               href={provider.notice.apiKeyUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex justify-center rounded bg-info/20 px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-info/25 sm:py-0.5"
-            >
+              className="inline-flex justify-center rounded bg-info px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-info sm:py-0.5"            >
               Get API Key →
             </a>
           )}

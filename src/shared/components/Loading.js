@@ -14,7 +14,7 @@ export function Spinner({ size = "md", className }) {
   return (
     <span
       className={cn(
-        "material-symbols-outlined animate-spin text-brand-500",
+        "material-symbols-outlined animate-spin text-brand-600",
         sizes[size],
         className
       )}
@@ -40,8 +40,7 @@ export function Skeleton({ className, ...props }) {
   return (
     <div
       className={cn(
-        "motion-safe:animate-pulse rounded-[10px] bg-surface-2",
-        className
+        "motion-safe:animate-pulse rounded-[10px] bg-surface-2",        className
       )}
       aria-hidden="true"
       {...props}
@@ -60,7 +59,7 @@ export function TableSkeleton({ rows = 5, columns = 4, className }) {
 // Card skeleton
 export function CardSkeleton() {
   return (
-    <div className="p-6 rounded-[14px] border border-border-subtle bg-surface shadow-[var(--shadow-soft)]">
+    <div className="p-6 rounded-[18px] lg-surface">
       <div className="flex items-center justify-between mb-4">
         <Skeleton className="h-4 w-24" />
         <Skeleton className="size-10 rounded-[10px]" />

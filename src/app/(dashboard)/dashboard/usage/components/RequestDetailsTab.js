@@ -196,11 +196,10 @@ export default function RequestDetailsTab() {
               value={filters.provider}
               onChange={(e) => handleFilterChange("provider", e.target.value)}
               className={cn(
-                "h-9 px-3 rounded-lg border border-black/10 dark:border-white/10 bg-surface",
-                "text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-primary/20",
+                "h-9 px-3 rounded-full lg-inset",
+                "text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-primary/30",
                 "w-full min-w-0 cursor-pointer"
               )}
-              style={{ colorScheme: 'auto' }}
             >
               <option value="">All Providers</option>
               {providers.map((provider) => (
@@ -219,8 +218,8 @@ export default function RequestDetailsTab() {
               value={filters.startDate}
               onChange={(e) => handleFilterChange("startDate", e.target.value)}
               className={cn(
-                "h-9 px-3 rounded-lg border border-black/10 dark:border-white/10 bg-surface",
-                "w-full min-w-0 text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-primary/20"
+                "h-9 px-3 rounded-full lg-inset",
+                "w-full min-w-0 text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-primary/30"
               )}
             />
           </div>
@@ -233,8 +232,8 @@ export default function RequestDetailsTab() {
               value={filters.endDate}
               onChange={(e) => handleFilterChange("endDate", e.target.value)}
               className={cn(
-                "h-9 px-3 rounded-lg border border-black/10 dark:border-white/10 bg-surface",
-                "w-full min-w-0 text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-primary/20"
+                "h-9 px-3 rounded-full lg-inset",
+                "w-full min-w-0 text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-primary/30"
               )}
             />
           </div>
@@ -275,8 +274,7 @@ export default function RequestDetailsTab() {
               {details.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="p-8 text-center text-text-muted">
-                    {error ? "Request details unavailable" : "No request details found"}
-                  </td>
+                    {error ? "Request details unavailable" : "No request details found"}                  </td>
                 </tr>
               ) : (
                 details.map((detail, index) => (

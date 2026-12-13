@@ -9,14 +9,12 @@ const LOG_LEVEL_COLORS = {
   INFO: "text-info",
   WARN: "text-warning",
   ERROR: "text-danger",
-  DEBUG: "text-info",
-};
+  DEBUG: "text-info",};
 
 function colorLine(line) {
   const match = line.match(/\[(\w+)\]/g);
   const levelTag = match ? match[1]?.replace(/\[|\]/g, "") : null;
-  const color = LOG_LEVEL_COLORS[levelTag] || "text-success";
-  return <span className={color}>{line}</span>;
+  const color = LOG_LEVEL_COLORS[levelTag] || "text-success";  return <span className={color}>{line}</span>;
 }
 
 export default function ConsoleLogClient() {
@@ -78,7 +76,7 @@ export default function ConsoleLogClient() {
         </div>
         <div
           ref={logRef}
-          className="bg-black rounded-b-lg p-4 text-xs font-mono h-[calc(100vh-220px)] overflow-y-auto"
+          role="log" aria-live="polite" className="bg-surface-2 rounded-b-[14px] p-4 text-xs font-mono h-[calc(100dvh-14rem)] min-h-[280px] overflow-y-auto"
         >
           {logs.length === 0 ? (
             <span className="text-text-muted">No console logs yet.</span>

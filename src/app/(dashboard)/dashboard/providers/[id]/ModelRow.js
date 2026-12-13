@@ -41,9 +41,8 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
                 aria-label={`Test ${displayModel}`}
                 onClick={onTest}
                 disabled={isTesting}
-                className="rounded p-0.5 text-text-muted transition-opacity hover:bg-surface-2 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <span className="material-symbols-outlined text-sm" style={isTesting ? { animation: "spin 1s linear infinite" } : undefined}>
+                className="rounded p-0.5 text-text-muted transition-opacity hover:bg-surface-2 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"              >
+                <span className="material-symbols-outlined text-base" style={isTesting ? { animation: "spin 1s linear infinite" } : undefined}>
                   {isTesting ? "progress_activity" : "science"}
                 </span>
               </button>
@@ -59,7 +58,7 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
               onClick={() => onCopy(displayModel, `model-${model.id}`)}
               className="rounded p-0.5 text-text-muted hover:bg-surface-2 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
             >
-              <span className="material-symbols-outlined text-sm">
+              <span className="material-symbols-outlined text-base">
                 {copied === `model-${model.id}` ? "check" : "content_copy"}
               </span>
             </button>
@@ -72,20 +71,18 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
               type="button"
               aria-label={`Remove ${displayModel}`}
               onClick={onDeleteAlias}
-              className="rounded p-0.5 text-text-muted transition-opacity hover:bg-danger/10 hover:text-danger focus-visible:ring-2 focus-visible:ring-primary"
-              title="Remove custom model"
+              className="rounded p-0.5 text-text-muted transition-opacity hover:bg-danger/10 hover:text-danger focus-visible:ring-2 focus-visible:ring-primary"              title="Remove custom model"
             >
-              <span className="material-symbols-outlined text-sm">close</span>
+              <span className="material-symbols-outlined text-base">close</span>
             </button>
           ) : onDisable ? (
             <button
               type="button"
               aria-label={`Disable ${displayModel}`}
               onClick={onDisable}
-              className="rounded p-0.5 text-text-muted transition-opacity hover:bg-danger/10 hover:text-danger focus-visible:ring-2 focus-visible:ring-primary"
-              title="Disable this model"
+              className="rounded p-0.5 text-text-muted transition-opacity hover:bg-danger/10 hover:text-danger focus-visible:ring-2 focus-visible:ring-primary"              title="Disable this model"
             >
-              <span className="material-symbols-outlined text-sm">close</span>
+              <span className="material-symbols-outlined text-base">close</span>
             </button>
           ) : null}
         </div>
