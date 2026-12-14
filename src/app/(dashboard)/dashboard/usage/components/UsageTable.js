@@ -228,7 +228,7 @@ export default function UsageTable({
                 <tr
                   className="group-summary cursor-pointer transition-colors hover:bg-white/40 dark:hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                   tabIndex={0}
-                  aria-expanded={expanded.has(group.groupKey)}
+                  aria-expanded={expanded?.has(group.groupKey) ?? false}
                   onClick={() => toggleGroup(group.groupKey)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") {
@@ -238,7 +238,7 @@ export default function UsageTable({
                   }}                >
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-2">
-                      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full lg-inset transition-transform ${expanded.has(group.groupKey) ? "rotate-90" : ""}`}>
+                      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full lg-inset transition-transform ${expanded?.has(group.groupKey) ? "rotate-90" : ""}`}>
                         <span className="material-symbols-outlined text-[15px] leading-none text-text-muted">
                           chevron_right
                         </span>

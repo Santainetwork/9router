@@ -52,3 +52,10 @@ test('primary and compatible model lists support search with visible named actio
   assert.match(row, /aria-label=\{`Copy /);
   assert.doesNotMatch(row, /sm:opacity-0/);
 });
+
+test('usage table group rows tolerate the null expanded state before localStorage loads', () => {
+  const table = source('app/(dashboard)/dashboard/usage/components/UsageTable.js');
+  assert.match(table, /useState\(null\)/);
+  assert.doesNotMatch(table, /expanded\.has\(/);
+  assert.match(table, /expanded\?\.has\(group\.groupKey\)/);
+});
