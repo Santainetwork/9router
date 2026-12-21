@@ -34,6 +34,19 @@ import { stripModelContextMarker } from "open-sse/utils/modelMarkers.js";
 import { stripFootersFromMessages } from "open-sse/handlers/chatCore/responseFooter.js";
 import { getKeyAccessContext, enforceKeyAccess, filterAdapterModels } from "../services/keyAccess.js";
 import { resolveSmartChoice } from "../services/systemoneRouter.js";
+import { detectClientTool } from "open-sse/utils/clientDetector.js";
+import { CLAUDE_COMPACT_HEADER, CLAUDE_COMPACT_TRIGGERS, isValidClaudeCompactModel } from "@/shared/constants/cliTools.js";
+
+function getClaudeCompactModel({ headers, endpoint }, body) {
+  const model = headers?.[CLAUDE_COMPACT_HEADER];
+  if (!model || !isValidClaudeCompactModel(model)) return null;
+  if (!/^\/(?:api\/)?v1\/(?:v1\/)?messages\/?$/.test(endpoint)) return null;
+  if (detectClientTool(headers, body) !== "claude") return null;
+  if (!CLAUDE_COMPACT_TRIGGERS.includes(headers["x-claude-code-compaction"])) return null;
+  const requestClass = headers["x-claude-code-request-class"];
+  if (requestClass && requestClass !== "compaction") return null;
+  return model.trim();
+}
 
 function isBasicChatRequest(clientRawRequest) {
   return clientRawRequest?.headers?.["x-9router-basic-chat"] === "1";
@@ -130,12 +143,19 @@ async function doHandleChat(request, clientRawRequest, setReleaseApiKey, safeRel
   // Claude Code marks a 1M-context request as `<model>[1m]`; the marker matches
   // no combo, alias or provider/model pair, so it must not reach resolution.
   // The capability travels in the anthropic-beta header, forwarded as-is.
-  const { model: modelStr, contextMarker } = stripModelContextMarker(body.model);
-  if (contextMarker) body.model = modelStr;
+  const { model: originalModel, contextMarker: originalMarker } = stripModelContextMarker(body.model);
+  if (originalMarker) body.model = originalModel;
   if (Array.isArray(body.messages)) {
     body.messages = stripFootersFromMessages(body.messages);
   }
 
+  const compactModel = getClaudeCompactModel(clientRawRequest, body);
+  // This per-client preference is private to the gateway, including on normal turns.
+  if (clientRawRequest.headers?.[CLAUDE_COMPACT_HEADER] !== undefined) {
+    const headers = { ...clientRawRequest.headers };
+    delete headers[CLAUDE_COMPACT_HEADER];
+    clientRawRequest = { ...clientRawRequest, headers };
+  }
   const session = resolveSessionIdentity({ headers: clientRawRequest?.headers, body });
   const sessionId = session?.sessionId || null;
 
@@ -174,7 +194,7 @@ async function doHandleChat(request, clientRawRequest, setReleaseApiKey, safeRel
     }
   }
 
-  if (!modelStr) {
+  if (!originalModel) {
     log.warn("CHAT", "Missing model");
     try { safeReleaseApiKey(); } catch {}
     return errorResponse(HTTP_STATUS.BAD_REQUEST, "Missing model");
@@ -187,7 +207,7 @@ async function doHandleChat(request, clientRawRequest, setReleaseApiKey, safeRel
   //    wildcards. This fork additionally releases the key's concurrency slot
   //    before answering, since the gate runs after the rate limit above.
   const keyAccess = await getKeyAccessContext(request);
-  const keyAccessDenied = await enforceKeyAccess(keyAccess, modelStr);
+  const keyAccessDenied = await enforceKeyAccess(keyAccess, originalModel);
   if (keyAccessDenied) {
     try { safeReleaseApiKey(); } catch {}
     return keyAccessDenied;
@@ -195,11 +215,24 @@ async function doHandleChat(request, clientRawRequest, setReleaseApiKey, safeRel
 
   // 2. Fork wildcard allowlist + total-token quota.
   {
-    const denied = await enforceApiKeyAccess(apiKey, modelStr);
+    const denied = await enforceApiKeyAccess(apiKey, originalModel);
     if (denied) {
       try { safeReleaseApiKey(); } catch {}
       return denied;
     }
+  }
+
+  const { model: modelStr, contextMarker } = compactModel
+    ? stripModelContextMarker(compactModel)
+    : { model: originalModel, contextMarker: originalMarker };
+  if (modelStr !== originalModel) {
+    const compactDenied = await enforceKeyAccess(keyAccess, modelStr)
+      || await enforceApiKeyAccess(apiKey, modelStr);
+    if (compactDenied) {
+      try { safeReleaseApiKey(); } catch {}
+      return compactDenied;
+    }
+    body.model = modelStr;
   }
 
   // Bypass naming/warmup requests before combo rotation to avoid wasting rotation slots
@@ -534,6 +567,8 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
 
     // Use shared chatCore
     const chatSettings = await getSettings();
+    const { active, presets } = chatSettings.customPromptConfig || {};
+    const promptPreset = chatSettings.customPromptEnabled && presets?.find(p => p.name === active);
     const providerThinking = (chatSettings.providerThinking || {})[provider] || null;
     const result = await handleChatCore({
       body: { ...body, model: `${provider}/${model}` },
@@ -556,7 +591,8 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       ponytailEnabled: !!chatSettings.ponytailEnabled,
       ponytailLevel: chatSettings.ponytailLevel || "full",
       customPromptEnabled: !!chatSettings.customPromptEnabled,
-      customPrompt: chatSettings.customPrompt || "",
+      customPrompt: promptPreset?.system ?? chatSettings.customPrompt ?? "",
+      customPromptPairs: promptPreset?.pairs,
       reaAllowEnabled: !!chatSettings.reaAllowEnabled,
       pxpipeEnabled: !!chatSettings.pxpipeEnabled,
       pxpipeMinChars: chatSettings.pxpipeMinChars,

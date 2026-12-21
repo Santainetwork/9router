@@ -15,7 +15,7 @@ function getTimeString() {
  * @param {string} options.provider - Provider name
  * @param {string} options.model - Model name
  */
-export function createStreamController({ onDisconnect, onComplete, onError, log, provider, model, reqTag = "" } = {}) {
+export function createStreamController({ onDisconnect, onComplete, onError, onFinish, onActivity, log, provider, model, reqTag = "" } = {}) {
   const abortController = new AbortController();
   const startTime = Date.now();
   let disconnected = false;
@@ -35,11 +35,13 @@ export function createStreamController({ onDisconnect, onComplete, onError, log,
     startTime,
 
     isConnected: () => !disconnected,
+    onActivity,
 
     // Call when client disconnects
     handleDisconnect: (reason = "client_closed") => {
       if (disconnected) return;
       disconnected = true;
+      onFinish?.();
 
       // Debug-only: Responses API has no [DONE] sentinel, so codex/droid close the
       // socket on every completed request. "📊 done" is the authoritative outcome line.
@@ -57,6 +59,7 @@ export function createStreamController({ onDisconnect, onComplete, onError, log,
     handleComplete: () => {
       if (disconnected) return;
       disconnected = true;
+      onFinish?.();
 
       if (abortTimeout) {
         clearTimeout(abortTimeout);
@@ -70,6 +73,7 @@ export function createStreamController({ onDisconnect, onComplete, onError, log,
     handleError: (error) => {
       if (disconnected) return;
       disconnected = true;
+      onFinish?.();
 
       if (abortTimeout) {
         clearTimeout(abortTimeout);
@@ -174,8 +178,9 @@ export function createDisconnectAwareStream(transformStream, streamController, o
         // Not an upstream fault: downstream already closed, or a transport-level
         // close. Skip the noisy ERROR log; the stream still closes gracefully below.
         const isControllerClosed = msg0.includes("already closed") || msg0.includes("Invalid state");
-        if (!isControllerClosed && !isNetworkClose) finalize("handleError", error);
-        else if (isNetworkClose && !isControllerClosed) {
+        if (isControllerClosed) finalize("handleComplete");
+        else if (!isNetworkClose) finalize("handleError", error);
+        else {
           // A transport-level close ends the turn without an app error. Release the
           // request slot via handleDisconnect (no ERROR log) so the concurrency slot
           // does not leak until timeout.
@@ -259,6 +264,7 @@ export function pipeWithDisconnect(providerResponse, transformStream, streamCont
 
   const upstreamTap = new TransformStream({
     transform(chunk, controller) {
+      streamController.onActivity?.();
       chunkCount++;
       const sz = chunk?.byteLength || chunk?.length || 0;
       totalBytes += sz;

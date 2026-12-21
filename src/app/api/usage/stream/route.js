@@ -1,11 +1,11 @@
-import { getUsageStats, statsEmitter, getActiveRequests, getSharedActiveRequests } from "@/lib/usageDb";
+import { getUsageStats, statsEmitter, getActiveRequests, getActiveProviders, getSharedActiveRequests } from "@/lib/db/index.js";
 import { mergeActiveRequests } from "@/shared/utils/usageActivity.js";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const encoder = new TextEncoder();
-  const state = { closed: false, keepalive: null, activityTimer: null, send: null, sendPending: null, sendUpdate: null, cachedStats: null };
+  const state = { closed: false, keepalive: null, activityTimer: null, send: null, sendPending: null, sendUpdate: null, sendActivity: null, cachedStats: null };
 
   // The browser only merges these four fields (see UsageStats.js onmessage).
   // Sending the full getUsageStats() object instead — 610KB in production on
@@ -19,37 +19,73 @@ export async function GET() {
     errorProvider: source.errorProvider,
     pending: source.pending,
   });
+  const cleanup = () => {
+    if (state.closed) return;
+    state.closed = true;
+    if (state.sendUpdate) statsEmitter.off("update", state.sendUpdate);
+    if (state.sendPending) statsEmitter.off("pending", state.sendPending);
+    if (state.sendActivity) statsEmitter.off("activity", state.sendActivity);
+    clearInterval(state.activityTimer);
+    clearInterval(state.keepalive);
+  };
 
+  let sharedActive = [];
+  let lastActivity;
   const stream = new ReadableStream({
     async start(controller) {
+      const fail = (error) => {
+        if (state.closed) return;
+        cleanup();
+        controller.error(error);
+      };
+      // The small activity frame must not wait for batched usage totals.
+      state.sendActivity = () => {
+        if (state.closed) return;
+        try {
+          const providers = [...new Set([...getActiveProviders(), ...sharedActive.map(({ provider }) => provider).filter(Boolean)])].sort();
+          const activity = JSON.stringify(providers);
+          if (activity === lastActivity) return;
+          lastActivity = activity;
+          controller.enqueue(encoder.encode(`event: activity\ndata: ${activity}\n\n`));
+        } catch (error) {
+          fail(error);
+        }
+      };
+      statsEmitter.on("activity", state.sendActivity);
+      state.sendActivity();
+      const updateSharedActivity = (requests) => {
+        sharedActive = requests;
+        state.sendActivity();
+      };
+
       // Full stats refresh (heavy) + immediate lightweight push
       state.send = async () => {
         if (state.closed) return;
         try {
           // Push lightweight update immediately so UI reflects changes fast
           if (state.cachedStats) {
-            const [{ activeRequests: localActive, recentRequests, errorProvider }, sharedActive] = await Promise.all([
+            const [{ activeRequests: localActive, recentRequests, errorProvider }, workerActive] = await Promise.all([
               getActiveRequests(),
               getSharedActiveRequests(),
             ]);
-            const activeRequests = mergeActiveRequests(localActive, sharedActive);
+            if (state.closed) return;
+            updateSharedActivity(workerActive);
+            const activeRequests = mergeActiveRequests(localActive, workerActive);
             controller.enqueue(encoder.encode(`data: ${JSON.stringify({ ...realtimeFields({ ...state.cachedStats, activeRequests, recentRequests, errorProvider }) })}\n\n`));
           }
           // Then do full recalc and cache it. Only the realtime fields go on the
           // wire; the aggregate tables are fetched once by REST.
-          const [stats, sharedActive] = await Promise.all([
+          const [stats, workerActive] = await Promise.all([
             getUsageStats(),
             getSharedActiveRequests(),
           ]);
-          stats.activeRequests = mergeActiveRequests(stats.activeRequests, sharedActive);
+          if (state.closed) return;
+          updateSharedActivity(workerActive);
+          stats.activeRequests = mergeActiveRequests(stats.activeRequests, workerActive);
           state.cachedStats = stats;
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(realtimeFields(stats))}\n\n`));
-        } catch {
-          state.closed = true;
-          statsEmitter.off("update", state.sendUpdate || state.send);
-          statsEmitter.off("pending", state.sendPending);
-          clearInterval(state.activityTimer);
-          clearInterval(state.keepalive);
+        } catch (error) {
+          fail(error);
         }
       };
 
@@ -57,19 +93,17 @@ export async function GET() {
       state.sendPending = async () => {
         if (state.closed || !state.cachedStats) return;
         try {
-          const [{ activeRequests: localActive, recentRequests, errorProvider }, sharedActive] = await Promise.all([
+          const [{ activeRequests: localActive, recentRequests, errorProvider }, workerActive] = await Promise.all([
             getActiveRequests(),
             getSharedActiveRequests(),
           ]);
-          const activeRequests = mergeActiveRequests(localActive, sharedActive);
+          if (state.closed) return;
+          updateSharedActivity(workerActive);
+          const activeRequests = mergeActiveRequests(localActive, workerActive);
           const stats = { ...state.cachedStats, activeRequests, recentRequests, errorProvider };
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(realtimeFields(stats))}\n\n`));
-        } catch {
-          state.closed = true;
-          statsEmitter.off("update", state.sendUpdate || state.send);
-          statsEmitter.off("pending", state.sendPending);
-          clearInterval(state.activityTimer);
-          clearInterval(state.keepalive);
+        } catch (error) {
+          fail(error);
         }
       };
 
@@ -104,21 +138,13 @@ export async function GET() {
         if (state.closed) { clearInterval(state.keepalive); return; }
         try {
           controller.enqueue(encoder.encode(": ping\n\n"));
-        } catch {
-          state.closed = true;
-          clearInterval(state.activityTimer);
-          clearInterval(state.keepalive);
+        } catch (error) {
+          fail(error);
         }
       }, 25000);
     },
 
-    cancel() {
-      state.closed = true;
-      statsEmitter.off("update", state.sendUpdate || state.send);
-      statsEmitter.off("pending", state.sendPending);
-      clearInterval(state.activityTimer);
-      clearInterval(state.keepalive);
-    },
+    cancel: cleanup,
   });
 
   return new Response(stream, {

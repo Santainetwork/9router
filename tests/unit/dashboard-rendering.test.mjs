@@ -32,7 +32,9 @@ test("UsageStats memoizes heavy children so SSE ticks do not re-render them", ()
 test("Usage shows accessible activity animation while requests are active", () => {
   assert.match(usageStats, /Active Requests/);
   assert.match(usageStats, /motion-safe:animate-ping/);
-  assert.match(usageStats, /stats\.activeRequests/);
+  assert.match(usageStats, /<RecentRequests[^>]+activeRequests=\{liveStats\?\.activeRequests/);
+  assert.match(usageStats, /addEventListener\("activity"/);
+  assert.match(providerTopology, /activeProviders\.map/);
   assert.match(providerTopology, /topology-edge-electric/);
   assert.match(providerTopology, /<animateMotion/);
   assert.match(globalCss, /@media \(prefers-reduced-motion: reduce\)/);
