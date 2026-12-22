@@ -10,7 +10,6 @@ const SOURCE_FONT = join(ROOT, "node_modules/material-symbols/material-symbols-o
 const OUTPUT_FONT = join(ROOT, "src/app/fonts/material-symbols-outlined.woff2");
 const SCAN_DIRS = ["src", "open-sse/providers/registry", "open-sse/config"];
 const FALLBACK_TEXT = "abcdefghijklmnopqrstuvwxyz_0123456789";
-const ICON_CLASS = "material-symbols-outlined";
 
 async function listFiles(dir) {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -20,7 +19,7 @@ async function listFiles(dir) {
     if (entry.isDirectory()) {
       if (entry.name === "node_modules") continue;
       files.push(...(await listFiles(path)));
-    } else if (/\.(js|jsx|json)$/.test(entry.name)) {
+    } else if (/\.(js|jsx|ts|tsx)$/.test(entry.name)) {
       files.push(path);
     }
   }
@@ -29,19 +28,15 @@ async function listFiles(dir) {
 
 function extractCandidates(source) {
   const candidates = new Set();
-  const quotePattern = /["'`]([a-z][a-z0-9_]*)["'`]/g;
-
-  for (const line of source.split("\n")) {
-    if (/\bicon\b/i.test(line)) {
-      for (const match of line.matchAll(quotePattern)) candidates.add(match[1]);
-    }
+  // Icon names also appear in lookup tables and JSX props away from the span
+  // that renders them. HarfBuzz below discards candidates without a ligature.
+  const quotedName = /(["'`])([a-z0-9][a-z0-9_]*)\1/g;
+  const jsxText = />\s*([a-z0-9][a-z0-9_]*)\s*</g;
+  for (const match of source.matchAll(quotedName)) {
+    candidates.add(match[2]);
   }
-
-  for (const match of source.matchAll(new RegExp(ICON_CLASS, "g"))) {
-    const tail = source.slice(match.index, match.index + 320);
-    const text = tail.match(/>\s*([a-z][a-z0-9_]*)\s*</);
-    if (text) candidates.add(text[1]);
-    for (const quoted of tail.matchAll(quotePattern)) candidates.add(quoted[1]);
+  for (const match of source.matchAll(jsxText)) {
+    candidates.add(match[1]);
   }
 
   return candidates;
@@ -64,7 +59,6 @@ async function main() {
   const candidates = new Set();
   for (const dir of SCAN_DIRS) {
     for (const file of await listFiles(join(ROOT, dir))) {
-      if (file.endsWith(".json")) continue;
       for (const candidate of extractCandidates(await readFile(file, "utf8"))) {
         candidates.add(candidate);
       }
