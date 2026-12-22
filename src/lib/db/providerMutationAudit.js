@@ -15,7 +15,8 @@ export const MUTATION_CLASS = Object.freeze({
 export const KNOWN_MUTATION_SITES = Object.freeze({
   "src/app/api/models/availability/route.js": MUTATION_CLASS.SYNC,
   "src/app/api/v1/models/route.js": MUTATION_CLASS.SYNC,
-  "src/app/api/providers/[id]/models/route.js": MUTATION_CLASS.CONTROL_ONLY,
+  "src/lib/modelCatalog/discovery.js": MUTATION_CLASS.CONTROL_ONLY,
+  "open-sse/providers/codebuddyMetadataOverride.js": MUTATION_CLASS.CONTROL_ONLY,
   "src/app/api/oauth/xiaomi-mimo/api-key/route.js": MUTATION_CLASS.CONTROL_ONLY,
   // Dashboard OAuth login / Reconnect flow writes the saved connection; never
   // runs in an API worker.

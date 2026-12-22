@@ -47,7 +47,7 @@ function scheduleFlush() {
   state.flushTimer?.unref?.();
 }
 
-function toLogLine(level, args) {
+function toLogLine(args) {
   return args.map(formatArg).join(" ");
 }
 
@@ -65,13 +65,14 @@ function formatArg(arg) {
   }
 }
 
-function appendLine(line) {
-  state.logs.push(line);
+function appendLine(line, level) {
+  const entry = { line, level };
+  state.logs.push(entry);
   const maxLines = CONSOLE_LOG_CONFIG.maxLines;
   if (state.logs.length > maxLines) {
     state.logs = state.logs.slice(-maxLines);
   }
-  state.pendingLines.push(line);
+  state.pendingLines.push(entry);
   if (state.pendingLines.length >= MAX_BATCH_LINES) {
     if (state.flushTimer) {
       clearTimeout(state.flushTimer);
@@ -83,7 +84,7 @@ function appendLine(line) {
   }
 }
 
-export function appendConsoleLogLine({ source, index, message }) {
+export function appendConsoleLogLine({ source, index, message, level = "log" }) {
   let label;
   if (source === "control") {
     label = "[CONTROL]";
@@ -99,7 +100,7 @@ export function appendConsoleLogLine({ source, index, message }) {
     if (text.startsWith(`${label} `) || text === label) {
       text = text.slice(label.length).trimStart();
     }
-    appendLine(`${label}${text ? ` ${text}` : ""}`.slice(0, MAX_LOG_LINE_CHARS));
+    appendLine(`${label}${text ? ` ${text}` : ""}`.slice(0, MAX_LOG_LINE_CHARS), level);
   }
   return true;
 }
@@ -110,7 +111,7 @@ export function initConsoleLogCapture() {
   for (const level of consoleLevels) {
     state.originals[level] = console[level];
     console[level] = (...args) => {
-      appendConsoleLogLine({ source: "control", message: toLogLine(level, args) });
+      appendConsoleLogLine({ source: "control", message: toLogLine(args), level });
       state.originals[level](...args);
     };
   }
@@ -118,8 +119,8 @@ export function initConsoleLogCapture() {
   state.patched = true;
 }
 
-export function getConsoleLogs() {
-  return state.logs;
+export function getConsoleLogs(withLevel = false) {
+  return withLevel ? state.logs : state.logs.map(({ line }) => line);
 }
 
 export function clearConsoleLogs() {

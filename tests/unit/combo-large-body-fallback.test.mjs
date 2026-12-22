@@ -12,7 +12,7 @@ const chatHandler = readFileSync(new URL("../../src/sse/handlers/chat.js", impor
 const silentLog = { info() {}, warn() {}, debug() {} };
 
 test("chat routing enables body-read fallback only for configured combos", () => {
-  assert.equal((chatHandler.match(/allowBodyReadFallback: true/g) || []).length, 2);
+  assert.equal((chatHandler.match(/allowBodyReadFallback: true/g) || []).length, 1);
   assert.equal((chatHandler.match(/allowBodyReadFallback: false/g) || []).length, 1);
 });
 

@@ -4,17 +4,35 @@ import { useState, useEffect, useRef } from "react";
 import { Card, Button } from "@/shared/components";
 import { CONSOLE_LOG_CONFIG } from "@/shared/constants/config";
 
-const LOG_LEVEL_COLORS = {
-  LOG: "text-success",
-  INFO: "text-info",
-  WARN: "text-warning",
-  ERROR: "text-danger",
-  DEBUG: "text-info",};
+const GREEN = "text-success";
+const YELLOW = "text-warning";
+const RED = "text-danger";
+const MAGENTA = "text-info";
+const MUTED = "text-text-muted";
 
-function colorLine(line) {
-  const match = line.match(/\[(\w+)\]/g);
-  const levelTag = match ? match[1]?.replace(/\[|\]/g, "") : null;
-  const color = LOG_LEVEL_COLORS[levelTag] || "text-success";  return <span className={color}>{line}</span>;
+const LEVEL_COLORS = {
+  log: GREEN,
+  info: GREEN,
+  warn: YELLOW,
+  error: RED,
+  debug: MAGENTA,
+};
+
+const CONTEXT_COLOR = "text-info";
+
+// "[12:34:56] " | symbols before the tag | "[CONTEXT]" | message
+const LINE_RE = /^(\[\d{1,2}:\d{2}:\d{2}\]\s*)?(?:([^\w[\]]*)(\[[A-Za-z][^\]\n]*\]))?([\s\S]*)$/;
+
+function renderEntry({ line, level }) {
+  const [, time, symbol, context, message] = line.match(LINE_RE);
+  return (
+    <span className={LEVEL_COLORS[level] || LEVEL_COLORS.log}>
+      {time && <span className={MUTED}>{time}</span>}
+      {symbol}
+      {context && <span className={CONTEXT_COLOR}>{context}</span>}
+      {message}
+    </span>
+  );
 }
 
 export default function ConsoleLogClient() {
@@ -32,7 +50,7 @@ export default function ConsoleLogClient() {
   };
 
   useEffect(() => {
-    const es = new EventSource("/api/translator/console-logs/stream");
+    const es = new EventSource("/api/translator/console-logs/stream?format=entries");
 
     es.onopen = () => setConnected(true);
 
@@ -79,10 +97,12 @@ export default function ConsoleLogClient() {
           role="log" aria-live="polite" className="bg-surface-2 rounded-b-[14px] p-4 text-xs font-mono h-[calc(100dvh-14rem)] min-h-[280px] overflow-y-auto"
         >
           {logs.length === 0 ? (
-            <span className="text-text-muted">No console logs yet.</span>
+            <span className={MUTED}>No console logs yet.</span>
           ) : (
             <div className="space-y-0.5">
-              {logs.map((line, index) => <div className="[content-visibility:auto] [contain-intrinsic-size:auto_1rem]" key={`${index}-${line}`}>{colorLine(line)}</div>)}
+              {logs.map((entry, index) => (
+                <div className="[content-visibility:auto] [contain-intrinsic-size:auto_1rem]" key={`${index}-${entry.line}`}>{renderEntry(entry)}</div>
+              ))}
             </div>
           )}
         </div>

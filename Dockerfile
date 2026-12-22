@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 ARG GO_IMAGE=golang:1.24-alpine
-ARG NODE_IMAGE=node:22.23.4-alpine
+ARG NODE_IMAGE=node:22.24.0-alpine
 ARG ALPINE_MIRROR=dl-cdn.alpinelinux.org
 ARG NPM_REGISTRY=https://registry.npmjs.org/
 ARG APP_VERSION=unknown

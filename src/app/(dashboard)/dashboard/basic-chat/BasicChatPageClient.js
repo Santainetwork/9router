@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Badge, Button } from "@/shared/components";
 import ProviderIcon from "@/shared/components/ProviderIcon";
-import { getModelsByProviderId } from "@/shared/constants/models";
+import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
 import { getProviderAlias, isOpenAICompatibleProvider, isAnthropicCompatibleProvider } from "@/shared/constants/providers";
 import { restoreSessionModel } from "./basicChatModels";
 import { streamChatCompletion } from "./basicChatStream";
@@ -18,6 +18,7 @@ import {
   resetCompareResult,
 } from "./basicChatCompare";
 import useFooterStore from "@/store/footerStore";
+import { selectCatalogAccount } from "@/shared/utils/selectableModels";
 
 const STORAGE_KEYS = {
   sessions: "basic-chat.sessions",
@@ -140,6 +141,11 @@ function getProviderLabel(connection) {
   return connection?.name || humanize(connection?.provider || connection?.id || "provider");
 }
 
+function isChatModel(model) {
+  const kind = getModelKind(model);
+  return !kind || kind === "llm" || kind === "imageToText";
+}
+
 function normalizeStaticModel(model, connection, requestPrefix) {
   if (!model?.id) return null;
   const requestModel = `${requestPrefix}/${model.id}`;
@@ -161,7 +167,9 @@ function normalizeLiveModel(model, connection, requestPrefix) {
     ? model
     : model?.name || model?.displayName || rawId;
 
-  const requestModel = rawId.startsWith(`${requestPrefix}/`) ? rawId : `${requestPrefix}/${rawId}`;
+  const canonicalPrefix = `${connection.provider}/`;
+  const id = rawId.startsWith(canonicalPrefix) ? rawId.slice(canonicalPrefix.length) : rawId;
+  const requestModel = id.startsWith(`${requestPrefix}/`) ? id : `${requestPrefix}/${id}`;
 
   return {
     id: requestModel,
@@ -334,7 +342,7 @@ export default function BasicChatPageClient() {
 
       try {
         const [providersRes, nodesRes] = await Promise.all([
-          fetch("/api/providers", { cache: "no-store" }),
+          fetch("/api/providers?include=models", { cache: "no-store" }),
           fetch("/api/provider-nodes", { cache: "no-store" }),
         ]);
         const providersData = await providersRes.json().catch(() => ({}));
@@ -376,7 +384,6 @@ export default function BasicChatPageClient() {
               requestPrefix,
               connections: [],
               models: [],
-              pendingModelLoads: 0,
             });
           }
 
@@ -385,57 +392,54 @@ export default function BasicChatPageClient() {
           group.providerType = group.providerType || providerType;
           group.requestPrefix = group.requestPrefix || requestPrefix;
           group.connections.push(connection);
-          group.pendingModelLoads += 1;
 
-          const staticModels = getModelsByProviderId(providerId)
-            .map((model) => normalizeStaticModel(model, connection, requestPrefix))
+          if (group.connections.length > 1) continue;
+          const saved = providersData.liveModels?.[providerId];
+          const normalize = saved?.length ? normalizeLiveModel : normalizeStaticModel;
+          group.models = (saved?.length ? saved : getModelsByProviderId(providerId))
+            .filter(isChatModel)
+            .map((model) => normalize(model, connection, requestPrefix))
             .filter(Boolean);
-          group.models.push(...staticModels);
         }
 
-        // Providers are available from the local DB almost immediately. Render
-        // them now instead of blocking the entire picker on the slowest remote
-        // model catalog (some providers take 10–15s).
-        const initialGroups = Array.from(providerMap.values())
-          .map((group) => ({
-            ...group,
-            modelsLoading: group.pendingModelLoads > 0,
-            models: dedupeModels(group.models).sort((a, b) => a.name.localeCompare(b.name)),
-          }))
-          .sort((a, b) => a.providerName.localeCompare(b.providerName));
+        const groups = Array.from(providerMap.values());
+        const compatible = groups
+          .filter(({ providerType }) => providerType === "openai-compatible" || providerType === "anthropic-compatible")
+          .map((group) => ({ ...group, account: selectCatalogAccount(group.connections) }))
+          .filter(({ account }) => account);
+        const loadingProviders = new Set(compatible.map(({ providerId }) => providerId));
         if (!cancelled) {
-          setProviderGroups(initialGroups);
+          setProviderGroups(groups.map((group) => ({
+            ...group,
+            modelsLoading: loadingProviders.has(group.providerId),
+            models: dedupeModels(group.models).sort((a, b) => a.name.localeCompare(b.name)),
+          })).sort((a, b) => a.providerName.localeCompare(b.providerName)));
           setLoadingData(false);
         }
 
-        await Promise.allSettled(
-          connections.map(async (connection) => {
-            let models = [];
-            try {
-              const response = await fetch(`/api/providers/${connection.id}/models`, { cache: "no-store" });
-              const data = await response.json().catch(() => ({}));
-              if (response.ok) {
-                const requestPrefix = nodePrefix.get(connection.provider) || getProviderAlias(connection.provider);
-                models = parseProviderModelsPayload(data)
-                  .map((model) => normalizeLiveModel(model, connection, requestPrefix))
-                  .filter(Boolean);
-              }
-            } finally {
-              if (cancelled) return;
-              const providerId = connection.provider || connection.id;
-              setProviderGroups((groups) => groups.map((group) => {
-                if (group.providerId !== providerId) return group;
-                const pendingModelLoads = Math.max(0, (group.pendingModelLoads || 1) - 1);
-                return {
-                  ...group,
-                  pendingModelLoads,
-                  modelsLoading: pendingModelLoads > 0,
-                  models: dedupeModels([...group.models, ...models]).sort((a, b) => a.name.localeCompare(b.name)),
-                };
-              }));
+        await Promise.all(compatible.map(async ({ providerId, account, requestPrefix }) => {
+          let models = [];
+          try {
+            const response = await fetch(`/api/providers/${account.id}/models`, { cache: "no-store" });
+            if (response.ok) {
+              const data = await response.json();
+              models = parseProviderModelsPayload(data)
+                .filter(isChatModel)
+                .map((model) => normalizeLiveModel(model, account, requestPrefix))
+                .filter(Boolean);
             }
-          })
-        );
+          } catch {
+            // Keep the initial catalog when live discovery fails.
+          } finally {
+            if (!cancelled) {
+              setProviderGroups((groups) => groups.map((group) => group.providerId === providerId ? {
+                ...group,
+                modelsLoading: false,
+                models: dedupeModels([...models, ...group.models]).sort((a, b) => a.name.localeCompare(b.name)),
+              } : group));
+            }
+          }
+        }));
       } catch (error) {
         if (!cancelled) {
           setLoadError(textValue(error?.message) || "Failed to load providers/models.");

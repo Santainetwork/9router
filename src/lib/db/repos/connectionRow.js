@@ -23,6 +23,14 @@ export function resetHealthStateOnActivation(existing, patch) {
     if (key.startsWith(MODEL_LOCK_PREFIX)) normalized[key] = null;
   }
 
+  if (existing?.provider === "antigravity" && patch.authType === "oauth" && patch.providerSpecificData?.antigravityAccountBinding) {
+    const binding = existing.providerSpecificData?.antigravityAccountBinding;
+    const sameAccount = binding
+      ? binding === patch.providerSpecificData.antigravityAccountBinding
+      : existing.email && existing.email.trim().toLowerCase() === patch.email?.trim().toLowerCase();
+    if (!sameAccount) throw new Error("Sign in with the original Google account or add a separate Antigravity connection.");
+    normalized.providerSpecificData = { ...existing.providerSpecificData, ...patch.providerSpecificData };
+  }
   return normalized;
 }
 

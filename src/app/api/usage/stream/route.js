@@ -3,9 +3,10 @@ import { mergeActiveRequests } from "@/shared/utils/usageActivity.js";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request) {
+  const signal = request?.signal;
   const encoder = new TextEncoder();
-  const state = { closed: false, keepalive: null, activityTimer: null, send: null, sendPending: null, sendUpdate: null, sendActivity: null, cachedStats: null };
+  const state = { closed: false, keepalive: null, onAbort: null, activityTimer: null, send: null, sendPending: null, sendUpdate: null, sendActivity: null, cachedStats: null };
 
   // The browser only merges these four fields (see UsageStats.js onmessage).
   // Sending the full getUsageStats() object instead — 610KB in production on
@@ -22,6 +23,7 @@ export async function GET() {
   const cleanup = () => {
     if (state.closed) return;
     state.closed = true;
+    signal?.removeEventListener("abort", state.onAbort);
     if (state.sendUpdate) statsEmitter.off("update", state.sendUpdate);
     if (state.sendPending) statsEmitter.off("pending", state.sendPending);
     if (state.sendActivity) statsEmitter.off("activity", state.sendActivity);
@@ -33,6 +35,15 @@ export async function GET() {
   let lastActivity;
   const stream = new ReadableStream({
     async start(controller) {
+      // Next.js can signal a disconnect without calling the stream's cancel().
+      state.onAbort = () => {
+        if (state.closed) return;
+        cleanup();
+        controller.close();
+      };
+      if (signal?.aborted) return state.onAbort();
+      signal?.addEventListener("abort", state.onAbort, { once: true });
+
       const fail = (error) => {
         if (state.closed) return;
         cleanup();

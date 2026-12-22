@@ -6,6 +6,9 @@ initConsoleLogCapture();
 
 export async function GET(request) {
   const encoder = new TextEncoder();
+  const withLevel = new URL(request.url).searchParams.get("format") === "entries";
+  const formatEntry = (entry) => withLevel ? entry : entry.line;
+
   const emitter = getConsoleEmitter();
   const state = { closed: false, send: null, sendLines: null, sendClear: null, keepalive: null };
 
@@ -26,7 +29,7 @@ export async function GET(request) {
   const stream = new ReadableStream({
     start(controller) {
       // Send all buffered logs immediately on connect
-      const buffered = getConsoleLogs();
+      const buffered = getConsoleLogs(withLevel);
       if (buffered.length > 0) {
         controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "init", logs: buffered })}\n\n`));
       }
@@ -35,7 +38,7 @@ export async function GET(request) {
       state.send = (line) => {
         if (state.closed) return;
         try {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "line", line })}\n\n`));
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "line", line: formatEntry(line) })}\n\n`));
         } catch {
           cleanup();
         }
@@ -44,7 +47,7 @@ export async function GET(request) {
       state.sendLines = (lines) => {
         if (state.closed || !Array.isArray(lines) || lines.length === 0) return;
         try {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "lines", lines })}\n\n`));
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "lines", lines: lines.map(formatEntry) })}\n\n`));
         } catch {
           cleanup();
         }

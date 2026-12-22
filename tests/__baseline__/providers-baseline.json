@@ -21,6 +21,9 @@
     "headers": {
       "anthropic-version": "2023-06-01",
       "Anthropic-Beta": "claude-code-20250219,interleaved-thinking-2025-05-14"
+    },
+    "thinkingReplay": {
+      "protocol": "anthropic"
     }
   },
   "antigravity": {
@@ -53,7 +56,8 @@
     },
     "clientId": "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com",
     "clientSecret": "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",
-    "tokenUrl": "https://oauth2.googleapis.com/token"
+    "tokenUrl": "https://oauth2.googleapis.com/token",
+    "thinkingReplay": {}
   },
   "assemblyai": {
     "baseUrl": "https://api.assemblyai.com/v1/audio/transcriptions",
@@ -134,7 +138,12 @@
       "resetUrl": "https://api.anthropic.com/api/organizations/{org_id}/reset_rate_limits"
     },
     "clientId": "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
-    "tokenUrl": "https://api.anthropic.com/v1/oauth/token"
+    "tokenUrl": "https://api.anthropic.com/v1/oauth/token",
+    "thinkingReplay": {
+      "protocol": "anthropic",
+      "recovery": "retry",
+      "captureInExecutor": true
+    }
   },
   "cline": {
     "baseUrl": "https://api.cline.bot/api/v1/chat/completions",
@@ -227,7 +236,13 @@
       "resetCreditsConsumeUrl": "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume"
     },
     "clientId": "app_EMoamEEZ73f0CkXaXp7hrann",
-    "tokenUrl": "https://auth.openai.com/oauth/token"
+    "tokenUrl": "https://auth.openai.com/oauth/token",
+    "thinkingReplay": {
+      "scope": "session",
+      "recovery": "retry",
+      "protocol": "codex",
+      "captureInExecutor": true
+    }
   },
   "cohere": {
     "baseUrl": "https://api.cohere.ai/v1/chat/completions",
@@ -303,7 +318,11 @@
           "scheme": "raw"
         }
       }
-    ]
+    ],
+    "thinkingReplay": {
+      "scope": "session",
+      "textOnly": true
+    }
   },
   "featherless": {
     "baseUrl": "https://api.featherless.ai/v1/chat/completions",
@@ -326,7 +345,8 @@
     },
     "clientId": "681255809395-oo8ft2oprdrnp9e3aqf6av3hmdib135j.apps.googleusercontent.com",
     "clientSecret": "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",
-    "tokenUrl": "https://oauth2.googleapis.com/token"
+    "tokenUrl": "https://oauth2.googleapis.com/token",
+    "thinkingReplay": {}
   },
   "gemini": {
     "baseUrl": "https://generativelanguage.googleapis.com/v1beta/models",
@@ -342,7 +362,8 @@
         "header": "Authorization",
         "scheme": "bearer"
       }
-    }
+    },
+    "thinkingReplay": {}
   },
   "github": {
     "baseUrl": "https://api.githubcopilot.com/chat/completions",
@@ -466,7 +487,10 @@
       }
     },
     "clientId": "b1a00492-073a-47ea-816f-4c329264a828",
-    "tokenUrl": "https://auth.x.ai/oauth2/token"
+    "tokenUrl": "https://auth.x.ai/oauth2/token",
+    "thinkingReplay": {
+      "protocol": "grok"
+    }
   },
   "grok-web": {
     "baseUrl": "https://grok.com/rest/app-chat/conversations/new",
@@ -801,7 +825,8 @@
           "scheme": "raw",
           "anthropicVersion": true
         },
-        "thinkingFormat": "claude-adaptive"
+        "thinkingFormat": "claude-adaptive",
+        "thinkingReplay": {}
       },
       {
         "format": "openai-responses",
@@ -880,7 +905,10 @@
       "HTTP-Referer": "https://endpoint-proxy.local",
       "X-Title": "Endpoint Proxy"
     },
-    "format": "openai"
+    "format": "openai",
+    "thinkingReplay": {
+      "preserveDetails": true
+    }
   },
   "perplexity-web": {
     "baseUrl": "https://www.perplexity.ai/rest/sse/perplexity_ask",
@@ -949,7 +977,8 @@
   },
   "vertex": {
     "baseUrl": "https://aiplatform.googleapis.com",
-    "format": "vertex"
+    "format": "vertex",
+    "thinkingReplay": {}
   },
   "volcengine-ark": {
     "baseUrl": "https://ark.cn-beijing.volces.com/api/coding/v3/chat/completions",
@@ -963,7 +992,10 @@
     "clientId": "b1a00492-073a-47ea-816f-4c329264a828",
     "tokenUrl": "https://auth.x.ai/oauth2/token",
     "refreshUrl": "https://auth.x.ai/oauth2/token",
-    "format": "openai"
+    "format": "openai",
+    "thinkingReplay": {
+      "protocol": "grok"
+    }
   },
   "xiaomi-mimo": {
     "baseUrl": "https://api.xiaomimimo.com/v1/chat/completions",
