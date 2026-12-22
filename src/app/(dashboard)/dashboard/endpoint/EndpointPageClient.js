@@ -1121,28 +1121,9 @@ export default function APIPageClient({ machineId }) {
                       </button>
                     </div>
                   </div>
-                  <p className="text-xs text-text-muted mt-1">
-                    Created {new Date(key.createdAt).toLocaleDateString()}
-                  </p>
                   {key.note && (
                     <p className="mt-1.5 truncate text-xs text-text-muted" title={key.note}>{key.note}</p>
                   )}
-                  {key.isActive === false && (
-                    <p className="text-xs text-warning dark:text-warning mt-1">Paused</p>
-                  )}
-
-                  <KeyAccessControls
-                    apiKey={key}
-                    onChange={(access) => handleUpdateKeyAccess(key.id, access)}
-                    onRequestRestrict={() => setConfirmState({
-                      title: "Restrict API Key",
-                      message: `Restrict API key "${key.name}"?\n\nIt will only be able to call the combos and models you add. Until you add one, it can call nothing.`,
-                      onConfirm: async () => {
-                        setConfirmState(null);
-                        handleUpdateKeyAccess(key.id, { restricted: true, allow: key.access?.allow || [] });
-                      }
-                    })}
-                  />
                   <div className="mt-2">
                     <a
                       href="/dashboard/api-keys"

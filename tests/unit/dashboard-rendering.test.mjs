@@ -11,6 +11,7 @@ const usageTable = source("app/(dashboard)/dashboard/usage/components/UsageTable
 const consoleLog = source("app/(dashboard)/dashboard/console-log/ConsoleLogClient.js");
 const translator = source("app/(dashboard)/dashboard/translator/page.js");
 const usageStream = source("app/api/usage/stream/route.js");
+const endpointPage = source("app/(dashboard)/dashboard/endpoint/EndpointPageClient.js");
 
 test("UsageStats memoizes heavy children so SSE ticks do not re-render them", () => {
   assert.match(usageStats, /import \{[^}]*\bmemo\b[^}]*\} from "react"/);
@@ -60,6 +61,13 @@ test("ConsoleLogClient bounds log buffers and preserves stream cleanup", () => {
   assert.match(consoleLog, /return \(\) => es\.close\(\)/);
   assert.doesNotMatch(consoleLog, /key=\{i\}/);
   assert.match(consoleLog, /content-visibility:auto/);
+});
+
+test("Endpoint key rows use a summary and leave model access controls in the editor", () => {
+  const editorControls = endpointPage.match(/<KeyAccessControls\b[\s\S]*?\/>/g) || [];
+  assert.equal(editorControls.length, 1);
+  assert.match(editorControls[0], /\baccess=\{editAccess\}/);
+  assert.match(endpointPage, /<KeyAccessSummary\s+access=\{key\.access\}/);
 });
 
 test("translator keeps Monaco lazy with a stable loading fallback and keeps detect semantics", () => {
